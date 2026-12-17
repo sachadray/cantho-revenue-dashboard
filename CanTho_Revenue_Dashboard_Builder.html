@@ -38,11 +38,14 @@
   .card ul{list-style:none;margin:0;padding:4px 12px 8px;font-size:12.5px;line-height:1.45}
   h2.sec{font-size:16px;color:var(--navy);border-bottom:2px solid var(--navy);padding-bottom:4px;margin:26px 0 12px}
   .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-  .grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+  .grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;grid-auto-flow:row dense}
   .panel{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12);padding:12px 14px}
   .panel h3{margin:0 0 6px;font-size:14px;color:var(--navy)}
   .panel .note{font-size:11.5px;color:var(--muted);margin-top:6px}
   .chartbox{position:relative;height:320px}
+  .sm[data-src]{cursor:pointer;transition:box-shadow .15s}.sm[data-src]:hover{box-shadow:0 0 0 2px #9DC3E6}.sm[data-src]:focus-visible{outline:2px solid var(--navy)}
+  .sm.picked{grid-column:span 2;grid-row:span 2;box-shadow:0 0 0 3px var(--navy)}.sm.picked .chartbox{height:340px}.sm.picked h4{font-size:15px}
+  .pickinfo{margin-top:8px;font-size:12.5px;color:#374151;background:#F3F6FA;border-radius:6px;padding:7px 10px}.pickinfo .reset{margin-left:8px;padding:2px 10px;font-size:12px}
   .sm{padding:8px 10px} .sm h4{margin:0;font-size:12.5px;color:var(--navy)} .sm .sv{font-size:11.5px;color:#404040;margin:2px 0 4px}
   .sm .chartbox{height:150px}
   table{border-collapse:collapse;width:100%;font-size:12.5px;background:#fff}
@@ -51,7 +54,7 @@
   tr.tot td{background:var(--navy);color:#fff;font-weight:bold}
   .stable th{cursor:pointer;user-select:none} .stable th:hover{background:#0B3A6E}
   .tnote{font-size:11.5px;color:#6B7280;margin:0 0 6px}
-  .stable tr.sub td{color:#4B5563;font-size:11.5px;background:#FAFBFC}.stable tr.sub td:first-child{padding-left:24px}
+  .stable tr.memo td{font-style:italic;background:#F7F9FC}.panel.sm.memo h4{font-style:italic}.stable tr.sub td{color:#4B5563;font-size:11.5px;background:#FAFBFC}.stable tr.sub td:first-child{padding-left:24px}
   .gloss{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px;margin-top:12px;font-size:12px;line-height:1.45}
   .gloss h4{margin:0 0 6px;color:var(--navy);font-size:13px}.gloss table{font-size:12px}.gloss td{vertical-align:top;padding:3px 8px;border-bottom:1px solid #E5E7EB;text-align:left}
   .gloss td:first-child{font-weight:bold;white-space:nowrap;color:#1F2933}
@@ -149,6 +152,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
 "use strict";
 const PAGE_SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 let LANG = "en", DATA = null, CHARTS = [];
+let SEL = null;   // revenue source picked by a click in section 4 or 5 (highlighted, with its values shown); null = default view
 const C = {navy:"#002244",blue:"#0071BC",orange:"#E07B39",grey:"#A6A6A6",green:"#2E8B57",red:"#C0392B",amber:"#E6A100",disc:"#C55A11",priv:"#1F4E79",oth:"#A6A6A6"};
 // one colour per revenue source, DOF report order (same as the Excel chart)
 const GROUP_SHADES = {DISC: ["#7F3B08","#B35806","#C55A11","#E08214","#F1A340","#FDB863","#FEE0B6"], PRIV: ["#08306B","#1F4E79","#2E75B6","#6BAED6","#BDD7EE"], OTH: ["#595959","#BFBFBF"]};
@@ -192,7 +196,7 @@ function parseExport(aoa){
     out[name].push(o);
   }
   const meta = {}; (out.meta || []).forEach(r => meta[r.key] = r.value);
-  return {meta, summary: out.summary || [], monthly: out.monthly || [], detail: out.detail || [], acronyms: out.acronyms || []};
+  return {meta, summary: out.summary || [], monthly: out.monthly || [], detail: out.detail || [], acronyms: out.acronyms || [], memo: out.memo || []};
 }
 function loadFile(file){
   const rd = new FileReader();
@@ -211,14 +215,27 @@ function loadFile(file){
 }
 
 /* ---------- helpers ---------- */
-const row = code => DATA.summary.find(r => r.code === code);
+const row = code => DATA.summary.find(r => r.code === code) || (DATA.memo || []).find(r => r.code === code);
+// memo lines (italic, never added to a total): the non-state sector (line 3), placed just above its first source (VAT, 3.1);
+// totals by tax, total discretionary and total private sector, placed just above the total
+const MEMO_LBL = {DISC: ["Total discretionary", "Tổng nguồn thu chủ động"], PRIV: ["Total private sector", "Tổng thu khu vực tư nhân"]};
+const asMemo = r => { if (!r) return null; const x = Object.assign({}, r, {memo: true}), n = MEMO_LBL[r.code];
+  if (n) Object.assign(x, {en: n[0], vi: n[1], short_en: n[0], short_vi: n[1], label_en: n[0], label_vi: n[1]}); return x; };
+const nssRow = () => asMemo((DATA.memo || []).find(r => r.code === "NSS"));
+const memoTail = () => ["TVAT", "TCIT", "TEXC", "TNRT", "DISC", "PRIV"].map(row).filter(r => r && r.target != null).map(asMemo);
+function withNss(list){
+  const n = nssRow(), i = list.findIndex(r => r.code === "VAT");
+  return !n || i < 0 ? list : list.slice(0, i).concat([n], list.slice(i));
+}
+// section 5 and the Word appendix: the total, every source (with the non-state sector), then the memo totals
+const smList = () => [row("TOTAL")].concat(withNss(sources()), memoTail());
 const sources = () => DATA.summary.filter(r => !["DISC", "PRIV", "OTH", "TOTAL"].includes(r.code));
 const ser = (code, s) => DATA.monthly.map(m => num(m[code + "." + s]));
 const asof = () => Number(DATA.meta.asof);
 const gate = arr => arr.map((v, i) => i + 1 <= asof() ? v : null);
 const short = r => T(r.short_en, r.short_vi);
-// in the answer cards only, where space is short: environmental protection and resource tax as EPRT
-const shortC = r => r.code === "OTX" ? T("EPRT", r.short_vi) : short(r);
+// in the answer cards only, where space is short: environmental protection tax as EPT
+const shortC = r => r.code === "EPT" ? T("EPT", r.short_vi) : short(r);
 // sources ranked by share of collection so far, with the three land lines counted as one source, "Land"
 const LAND = ["LUL", "LRN", "LOTH"];
 function leaders(srcs, nameOf){
@@ -238,6 +255,16 @@ const valueLabels = {id: "valueLabels", afterDatasetsDraw(ch){ const ctx = ch.ct
     meta.data.forEach((el, i) => { const v = ds.data[i]; if (v == null) return; const t = ds.lbl(v, i); if (!t) return;
       if (ds.lblDown){ ctx.fillStyle = ds.borderColor; ctx.font = "bold 13px Arial"; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(t, el.x + 6, el.y + 6); ctx.font = "bold 11px Arial"; }
       else if (ds.lblUp){ ctx.fillStyle = ds.borderColor; ctx.font = "bold 13px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(t, el.x, el.y - 8); ctx.font = "bold 11px Arial"; }
+      else if (ds.lblSel){ ctx.textAlign = "center"; ctx.textBaseline = "middle"; const p = el.getCenterPoint(), hgt = Math.abs(el.height || 0);
+        ctx.font = "bold 11.5px Arial"; const w = ctx.measureText(t).width + 8;
+        if (w - 4 <= (el.width || 0)){   // wide bar: the value across it, inside if it fits, else just above
+          if (hgt > 15){ ctx.fillStyle = "#fff"; ctx.fillText(t, p.x, p.y); }
+          else { ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.fillRect(p.x - w / 2, el.y - 19, w, 15); ctx.fillStyle = "#111"; ctx.fillText(t, p.x, el.y - 11); } }
+        else {   // narrow bar: the value turned upright, inside the segment if it fits, else just above it
+          ctx.save(); const inside = hgt > w; ctx.translate(p.x, inside ? p.y : el.y - w / 2 - 2); ctx.rotate(-Math.PI / 2);
+          if (!inside){ ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.fillRect(-w / 2, -8, w, 16); }
+          ctx.fillStyle = inside ? "#fff" : "#111"; ctx.fillText(t, 0, 0); ctx.restore(); }
+        ctx.font = "bold 11px Arial"; }
       else if (ds.lblIn){ ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; const p = el.getCenterPoint(); if (Math.abs(el.height || 99) > 12) ctx.fillText(t, p.x, p.y); }
       else { ctx.fillStyle = "#262626"; ctx.textBaseline = "middle"; ctx.textAlign = v >= 0 ? "left" : "right"; ctx.fillText(t, el.x + (v >= 0 ? 4 : -4), el.y); } }); });
   ctx.restore(); }};
@@ -435,20 +462,22 @@ function render(){
     ${panel("c-cum", "Cumulative collection vs the 2026 target path (bn VND)", "Thu lũy kế so với lộ trình dự toán 2026 (tỷ đồng)")}</div>
     <div class="note" style="font-size:11.5px;color:#6B7280;margin-top:6px">${T1("Full-year estimate = collection to date ÷ share of the year collected by the same month in 2025, source by source. 2026 target, monthly phased = 2026 target × that 2025 share.", "Ước cả năm = số thu lũy kế ÷ tỷ trọng thu lũy kế cùng kỳ 2025, theo từng nguồn. Dự toán 2026 phân bổ theo tháng = dự toán 2026 × tỷ trọng đó.")}</div>`;
   h += SEC("3. Revenue by source, as reported by DOF", "3. Thu theo nguồn, theo báo cáo của Sở Tài chính") +
-    panel("c-stk", "2026 monthly collection by revenue source, as reported by DOF (bn VND)", "Thu hàng tháng 2026 theo nguồn thu, theo báo cáo của Sở Tài chính (tỷ đồng)", 400);
-  const mem = g => srcs.filter(r => r.group === g).map(short).join(", ");
+    panel("c-stk", "2026 monthly collection by revenue source, as reported by DOF (bn VND)", "Thu hàng tháng 2026 theo nguồn thu, theo báo cáo của Sở Tài chính (tỷ đồng)", 400) +
+    `<div class="pickinfo" id="pick3">${pickInfo(3)}</div>`;
+  // VAT, excise and CIT lines 3.1–3.3 are the non-state sector's only (SOE and FIE taxes are in their own lines)
+  const mem = g => srcs.filter(r => r.group === g).map(r => short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "")).join(", ");
   h += SEC("4. Revenue mix by source: discretionary, private sector and other", "4. Cơ cấu thu theo nguồn: nguồn chủ động, khu vực tư nhân và khác") + `<div class="grid2">
     ${panel("c-mixa", "Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)", 380)}
     ${panel("c-mixm", "Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng", 380)}</div>
     <div class="members"><div style="background:${C.disc}"><b>${T("Discretionary", "Chủ động")}</b>: ${mem("DISC")}</div>
     <div style="background:${C.priv}"><b>${T("Private sector", "Khu vực tư nhân")}</b>: ${mem("PRIV")}</div>
-    <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div></div>`;
+    <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div></div><div class="pickinfo" id="pick4">${pickInfo(4)}</div>`;
   h += SEC("5. Each revenue source: 2026 cumulative vs target path and 2025", "5. Từng nguồn thu: lũy kế 2026 so với lộ trình dự toán và năm 2025") +
     `<div class="note" style="font-size:11.5px;color:#6B7280;margin:-4px 0 8px">${T1(`Navy = 2026 cumulative · orange dashed = 2026 target path · grey = 2025 cumulative · blue dashed = estimate for T${Math.min(12, a + 1)}–T12, with the ${pct(m.conf, 0)} range shaded`, `Xanh đậm = lũy kế 2026 · cam nét đứt = lộ trình dự toán 2026 · xám = lũy kế 2025 · xanh nét đứt = ước T${Math.min(12, a + 1)}–T12, vùng tô: khoảng tin cậy ${pct(m.conf, 0)}`)}</div><div class="grid5">` +
-    [tot].concat(srcs).map((r, i) => `<div class="panel sm"><h4>${short(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${r.flag || ""}</span></div><div class="chartbox"><canvas id="c-sm${i}" role="img" aria-label="${full(r)}: ${T1("monthly collection 2026 vs 2025 and estimate", "thu hàng tháng 2026 so với 2025 và ước")}"></canvas></div></div>`).join("") + `</div>`;
+    smList().map((r, i) => `<div class="panel sm${r.memo ? " memo" : ""}${SEL === r.code ? " picked" : ""}" data-src="${r.code}" tabindex="0" role="button" aria-pressed="${SEL === r.code}" title="${T1("Click to highlight this source and show its values; click again for the default view", "Bấm để làm nổi bật nguồn thu này và hiện số liệu; bấm lần nữa để trở lại")}"><h4>${short(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${r.flag || ""}</span></div><div class="chartbox"><canvas id="c-sm${i}" role="img" aria-label="${full(r)}: ${T1("monthly collection 2026 vs 2025 and estimate", "thu hàng tháng 2026 so với 2025 và ước")}"></canvas></div></div>`).join("") + `</div>`;
   h += SEC("6. Revenue sources: collection, estimate and flags", "6. Các nguồn thu: số thu, ước cả năm và cảnh báo") + `<div class="panel" style="overflow-x:auto" id="tbl">${table()}</div>`;
   main.innerHTML = h;
-  fitHeads(); syncDetails(); fitTop();
+  fitHeads(); syncDetails(); fitTop(); wirePick();
   wireTable(); drawCharts(); footer();
 }
 
@@ -460,15 +489,18 @@ function table(){
     ["vs same months 2025", "So cùng kỳ 2025", "yoy"], ["Full-year estimate", "Ước cả năm", "est"], ["Range", "Khoảng tin cậy", "lo"],
     ["Estimate − target (bn)", "Ước − dự toán (tỷ)", "dev_bn"], ["Estimate vs target", "Ước so dự toán", "vs_target"], ["Flag", "Cảnh báo", "vs_target"]];
   const arrow = k => TSORT && TSORT.k === k ? (TSORT.dir < 0 ? " ▼" : " ▲") : "";
-  let s = `<div class="tnote">${T1("Click a column header to sort: largest first, then smallest first, then budget line order. The total row stays at the bottom.",
-    "Bấm vào tiêu đề cột để sắp xếp: lớn nhất trước, nhỏ nhất trước, rồi theo thứ tự dòng thu. Dòng tổng luôn ở cuối.")}</div><div class="twrap"><table class="stable"><tr>` +
+  let s = `<div class="tnote">${T1("Click a column header to sort: largest first, then smallest first, then budget line order. The total row stays at the bottom. Rows in italics are memo lines (non-state sector, totals by tax, total discretionary, total private sector): already counted in the sources, not added again.",
+    "Bấm vào tiêu đề cột để sắp xếp: lớn nhất trước, nhỏ nhất trước, rồi theo thứ tự dòng thu. Dòng tổng luôn ở cuối. Các dòng in nghiêng là dòng ghi nhớ (khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): đã gồm trong các nguồn thu, không cộng thêm.")}</div><div class="twrap"><table class="stable"><tr>` +
     H.map((x, i) => `<th data-i="${i}" tabindex="0" scope="col" aria-sort="${TSORT && TSORT.k === (x[2] + "_" + i) ? (TSORT.dir < 0 ? "descending" : "ascending") : "none"}" title="${T1("Sort", "Sắp xếp")}">${T(x[0], x[1])}${arrow(i === 0 ? "_order" : x[2] + "_" + i)}</th>`).join("") + "</tr>";
   let rows = sources();
   if (TSORT){ const k = TSORT.field; rows = rows.slice().sort((x, y) => ((x[k] == null) - (y[k] == null)) || ((x[k] || 0) - (y[k] || 0)) * TSORT.dir); }
   const subs = code => (DATA.detail || []).filter(d => d.parent === code);
-  for (const r of rows.flatMap(x => [x].concat(subs(x.code))).concat([row("TOTAL")])){
+  rows = rows.flatMap(x => [x].concat(subs(x.code)));
+  // memo lines in italics: the non-state sector above VAT (at the end when sorted), the totals by tax and by group above the total
+  rows = (TSORT ? rows.concat([nssRow()].filter(Boolean)) : withNss(rows)).concat(memoTail(), [row("TOTAL")]);
+  for (const r of rows){
     const t = r.code === "TOTAL", sub = !!r.parent;
-    s += `<tr class="${t ? "tot" : sub ? "sub" : ""}"><td>${label(r)}</td><td>${fmt(r.target)}</td><td>${fmt(r.ytd26)}</td><td>${pct(r.share_ytd26)}</td>
+    s += `<tr class="${t ? "tot" : sub ? "sub" : r.memo ? "memo" : ""}"><td>${label(r)}</td><td>${fmt(r.target)}</td><td>${fmt(r.ytd26)}</td><td>${pct(r.share_ytd26)}</td>
       <td style="white-space:nowrap"><span class="bar" style="width:${Math.max(0, Math.min(60, 50 * (r.pct_target || 0)))}px"></span> ${pct(r.pct_target)}</td><td>${pct(r.expected)}</td>
       <td class="${t ? "" : r.yoy < 0 ? "neg" : ""}">${sgn(r.yoy)}</td><td><b>${fmt(r.est)}</b></td><td>${r.lo == null ? "–" : fmt(r.lo) + " – " + fmt(r.hi)}</td>
       <td class="${t ? "" : r.dev_bn < 0 ? "neg" : "pos"}">${sbn(r.dev_bn)}</td><td class="${t ? "" : r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target)}</td>
@@ -478,7 +510,7 @@ function table(){
 }
 // under the table: acronyms, and what each revenue source includes
 function glossary(){
-  const ac = DATA.acronyms || [], inc = sources().filter(r => r.incl_en);
+  const ac = DATA.acronyms || [], inc = withNss(sources()).concat(memoTail()).filter(r => r.incl_en);
   if (!ac.length && !inc.length) return "";
   return `<div class="tnote" style="margin-top:8px">${T1("Tax lines in grey under central SOEs, local SOEs and FIEs: already included in the row above them (not added again). Each line uses the collection profile of its source.",
       "Các dòng sắc thuế (màu xám) dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: đã gồm trong dòng phía trên (không cộng thêm). Mỗi dòng dùng diễn biến thu của nguồn thu chứa nó.")}</div>
@@ -501,6 +533,40 @@ function projPath(key, code){
   const a = asof(), c = ser(code, "c26"), s = ser(code, "s25"), cA = c[a - 1], sA = s[a - 1], E = row(code)[key];
   return MEN.map((_, i) => i + 1 < a ? null : (1 - sA) > 1e-9 ? cA + (E - cA) * ((s[i] - sA) / (1 - sA)) : (i + 1 === 12 ? E : cA));
 }
+/* ---------- click a source in section 4 or 5: highlight it and show its values; click it again for the default view ---------- */
+function pick(code){
+  SEL = code && SEL !== code ? code : null;
+  const y = window.scrollY;
+  CHARTS.forEach(c => c.destroy()); CHARTS = [];
+  document.querySelectorAll(".sm[data-src]").forEach(p => { const on = p.dataset.src === SEL; p.classList.toggle("picked", on); p.setAttribute("aria-pressed", on); });
+  document.querySelectorAll(".pickinfo").forEach(pi => pi.innerHTML = pickInfo(Number(pi.id.slice(4))));
+  drawCharts(); window.scrollTo(0, y);
+}
+function wirePick(){
+  document.querySelectorAll(".sm[data-src]").forEach(p => {
+    p.onclick = () => pick(p.dataset.src);
+    p.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(p.dataset.src); } }; });
+  document.querySelectorAll(".pickinfo").forEach(pi => pi.onclick = e => { if (e.target.closest(".reset")) pick(null); });
+}
+function pickInfo(sec){
+  const r = SEL && row(SEL);
+  if (sec === 3 && r && sources().some(x => x.code === SEL)){   // section 3: the picked source's monthly collection
+    const m26 = gate(ser(SEL, "m26")), last = asof();
+    return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} ${T1(`in T1–T${last}`, `trong T1–T${last}`)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1("month", "tháng")} T${last}: ${fmt(m26[last - 1])} (${sgn(r.m_yoy)} ${T1("on the same month of", "so cùng tháng")} ${YC}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
+  }
+  if (!r || !sources().some(x => x.code === SEL)) return T1("Click a source in the charts or the legend to highlight it and show its values; click it again for the default view.",
+    "Bấm vào một nguồn thu trên biểu đồ hoặc chú giải để làm nổi bật và hiện số liệu; bấm lần nữa để trở lại.");
+  return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1(`${YC} collection`, `thực hiện ${YC}`)} ${fmt(r.actual25)} · ${T1("2026 target", "dự toán 2026")} ${fmt(r.target)} · ${T1("estimate", "ước cả năm")} ${fmt(r.est)} (${pct(r.share_est)}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
+}
+// a stacked chart in section 4: clicking a bar segment or a legend item picks that source
+const hitCode = (e, ch) => { const el = ch.getElementsAtEventForMode(e, "point", {intersect: true}, false).filter(x => ch.data.datasets[x.datasetIndex].code)[0];
+  return el ? ch.data.datasets[el.datasetIndex].code : null; };
+const pickOpts = () => ({onClick: (e, els, ch) => { const c = hitCode(e, ch); if (c) setTimeout(() => pick(c)); },
+  onHover: (e, els, ch) => { e.native.target.style.cursor = hitCode(e, ch) ? "pointer" : "default"; }});
+const pickLegend = (base) => Object.assign({}, base, {onClick: (e, item, lg) => { const c = lg.chart.data.datasets[item.datasetIndex].code; if (c) setTimeout(() => pick(c)); },
+  onHover: e => { e.native.target.style.cursor = "pointer"; }, onLeave: e => { e.native.target.style.cursor = "default"; }});
+const fade = hex => { const h = String(hex).replace("#", ""); if (h.length !== 6) return hex;
+  return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},0.18)`; };
 function drawCharts(){
   const tot = row("TOTAL"), lab = months(), srcs = sources();
   const yfmt = {ticks: {callback: v => fmt(v)}};
@@ -535,38 +601,45 @@ function drawCharts(){
     {label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true), borderColor: C.orange, borderDash: [6, 4], pointRadius: 0, borderWidth: 2},
     {label: T("2025 cumulative", "Lũy kế 2025"), data: ser("TOTAL", "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 2}]}, options: {scales: {y: yfmt}}});
   const SC = srcColours(srcs);
+  const on = SC.ordered.some(r => r.code === SEL);   // a source picked: the others fade, the picked one shows every value
+  const pickDs = (r, base, lblSel) => !on ? base : r.code === SEL ? Object.assign(base, {lbl: lblSel, lblSel: true, lblIn: false, borderColor: "#111", borderWidth: 1.5})
+    : Object.assign(base, {backgroundColor: fade(base.backgroundColor), lbl: null});
   chart("c-stk", {data: {labels: lab, datasets: [{type: "line", label: T("2026 target, monthly phased", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", false), borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
-      .concat(SC.ordered.map(r => ({type: "bar", label: short(r), data: gate(ser(r.code, "m26")), backgroundColor: SC.col[r.code], stack: "s", order: 1})))},
-    options: {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
-      plugins: {legend: {position: "right", labels: {boxWidth: 12, font: {size: 11}}}, tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}}});
+      .concat(SC.ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: gate(ser(r.code, "m26")), backgroundColor: SC.col[r.code], stack: "s", order: 1}, v => fmt(v))))},
+    options: Object.assign(pickOpts(), {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
+      plugins: {legend: pickLegend({position: "right", labels: {boxWidth: 12, font: {size: 11}}}), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
   const ordered = SC.ordered, colOf = SC.col;
   const labT = lab.concat([T("2025 collection", "Thực hiện 2025"), T("2026 target", "Dự toán 2026"), T("2026 estimate", "Ước cả năm 2026")]);
   const vals = r => gate(ser(r.code, "c26")).concat([r.actual25, r.target, r.est]);
   const colTot = labT.map((_, k) => ordered.reduce((s, r) => s + (vals(r)[k] || 0), 0));
   const legendR = {position: "right", labels: {boxWidth: 10, font: {size: 10}}};
-  chart("c-mixa", {type: "bar", data: {labels: labT, datasets: ordered.map(r => ({label: short(r), data: vals(r).map((v, k) => v == null || !colTot[k] ? null : v / colTot[k]), backgroundColor: colOf[r.code], stack: "s",
-      lbl: v => v >= 0.08 ? Math.round(v * 100) + "%" : "", lblIn: true}))},
-    options: {scales: {x: {stacked: true}, y: {stacked: true, max: 1, ticks: {callback: v => pct(v, 0)}}},
-      plugins: {legend: legendR, tooltip: {callbacks: {label: c => c.dataset.label + ": " + pct(c.raw, 1)}}}}});
+  chart("c-mixa", {type: "bar", data: {labels: labT, datasets: ordered.map(r => pickDs(r, {code: r.code, label: short(r), data: vals(r).map((v, k) => v == null || !colTot[k] ? null : v / colTot[k]), backgroundColor: colOf[r.code], stack: "s",
+      lbl: v => v >= 0.08 ? Math.round(v * 100) + "%" : "", lblIn: true}, v => pct(v, 1)))},
+    options: Object.assign(pickOpts(), {scales: {x: {stacked: true}, y: {stacked: true, max: 1, ticks: {callback: v => pct(v, 0)}}},
+      plugins: {legend: pickLegend(legendR), tooltip: {callbacks: {label: c => c.dataset.label + ": " + pct(c.raw, 1)}}}})});
   chart("c-mixm", {data: {labels: labT, datasets: [{type: "line", label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true).concat([null, null, null]),
       borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
-    .concat(ordered.map(r => ({type: "bar", label: short(r), data: vals(r), backgroundColor: colOf[r.code], stack: "s", order: 1})))},
-    options: {scales: {x: {stacked: true}, y: Object.assign({stacked: true, beginAtZero: true}, yfmt)},
-      plugins: {legend: legendR, tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}}});
-  [tot].concat(srcs).forEach((r, i) => chart("c-sm" + i, {type: "line", data: {labels: lab.map(x => x.split(" ")[0]), datasets: [
-    {label: T("2026 cumulative", "Lũy kế 2026"), data: gate(ser(r.code, "c26")), borderColor: C.navy, borderWidth: 2.5, pointRadius: 2},
-    {label: T("2026 target path", "Lộ trình dự toán 2026"), data: phased(r.code, true), borderColor: C.orange, borderDash: [5, 3], pointRadius: 0, borderWidth: 1.5},
-    {label: T("2025 cumulative", "Lũy kế 2025"), data: ser(r.code, "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 1.5},
+    .concat(ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: vals(r), backgroundColor: colOf[r.code], stack: "s", order: 1}, v => fmt(v))))},
+    options: Object.assign(pickOpts(), {scales: {x: {stacked: true}, y: Object.assign({stacked: true, beginAtZero: true}, yfmt)},
+      plugins: {legend: pickLegend(legendR), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
+  smList().forEach((r, i) => { const pk = SEL === r.code, end = (v, k) => k === 11 ? fmt(v) : "";
+    chart("c-sm" + i, {type: "line", data: {labels: lab.map(x => x.split(" ")[0]), datasets: [
+    {label: T("2026 cumulative", "Lũy kế 2026"), data: gate(ser(r.code, "c26")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 2.5, pointRadius: pk ? 3 : 2,
+      lbl: pk ? v => fmt(v) : null, lblUp: true},
+    {label: T("2026 target path", "Lộ trình dự toán 2026"), data: phased(r.code, true), borderColor: C.orange, borderDash: [5, 3], pointRadius: 0, borderWidth: 1.5,
+      lbl: pk ? end : null},
+    {label: T("2025 cumulative", "Lũy kế 2025"), data: ser(r.code, "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 1.5, lbl: pk ? end : null},
     {label: T("Range low", "Cận dưới"), data: projPath("lo", r.code), borderColor: "rgba(0,113,188,.3)", borderWidth: 1, pointRadius: 0, fill: false},
     {label: T("Range high", "Cận trên"), data: projPath("hi", r.code), borderColor: "rgba(0,113,188,.3)", backgroundColor: "rgba(0,113,188,.15)", borderWidth: 1, pointRadius: 0, fill: "-1"},
-    {label: T("Estimate", "Ước"), data: projPath("est", r.code), borderColor: C.blue, borderDash: [4, 3], borderWidth: 2, pointRadius: 0}]},
-    options: {plugins: {legend: {display: false}}, scales: {x: {ticks: {font: {size: 9}, maxRotation: 0, autoSkip: true}}, y: {ticks: {font: {size: 9}, callback: v => fmt(v)}}}}}));
+    {label: T("Estimate", "Ước"), data: projPath("est", r.code), borderColor: C.blue, borderDash: [4, 3], borderWidth: 2, pointRadius: 0, lbl: pk ? end : null}]},
+    options: {layout: {padding: pk ? {top: 16, right: 50} : 0}, plugins: {legend: pk ? {display: true, position: "bottom", labels: {boxWidth: 12, font: {size: 10.5}, filter: x => ![3, 4].includes(x.datasetIndex)}} : {display: false}},
+      scales: {x: {ticks: {font: {size: pk ? 11 : 9}, maxRotation: 0, autoSkip: true}}, y: {ticks: {font: {size: pk ? 11 : 9}, callback: v => fmt(v)}}}}}); });
 }
 
 function footer(){
   document.getElementById("foot").innerHTML = T1(
-    "Method: the full-year estimate of each source = collection to date ÷ the share of its 2025 revenue collected by the same month (2025 monthly collection profile); the total is the sum of the sources. The range uses the error by month set on the ASSUMPTIONS sheet. The range reflects historical trends and model assumptions; actual outturns may fall outside this range. EPRT (in the answers at the top) = environmental protection tax and resource tax. Sources are mutually exclusive: VAT, CIT and excise cover the non-state sector only; taxes paid by SOEs and FIEs are in their own lines; lottery is a separate line.",
-    "Phương pháp: ước cả năm của từng nguồn = số thu lũy kế ÷ tỷ trọng số thu lũy kế cùng kỳ trong tổng thu năm 2025 của nguồn đó; tổng thu là tổng các nguồn. Khoảng tin cậy dùng sai số theo tháng ở sheet ASSUMPTIONS. EPRT (ở phần trả lời phía trên) = thuế bảo vệ môi trường và thuế tài nguyên. Khoảng tin cậy phản ánh xu hướng trong quá khứ và các giả định của mô hình; số thu thực tế có thể nằm ngoài khoảng này. Các nguồn không trùng nhau: thuế GTGT, TNDN, TTĐB chỉ gồm khu vực ngoài quốc doanh; thuế của DNNN và doanh nghiệp ĐTNN ở dòng riêng; xổ số là dòng riêng.")
+    "Method: the full-year estimate of each source = collection to date ÷ the share of its 2025 revenue collected by the same month (2025 monthly collection profile); the total is the sum of the sources. The range uses the error by month set on the ASSUMPTIONS sheet. The range reflects historical trends and model assumptions; actual outturns may fall outside this range. EPT (in the answers at the top) = environmental protection tax. Sources are mutually exclusive: VAT, CIT, excise and natural resource tax (3.1–3.4) cover the non-state sector only; taxes paid by SOEs and FIEs are in their own lines; lottery is a separate line. Rows and charts in italics (non-state sector, totals by tax, total discretionary, total private sector) are memo lines: already counted in the sources.",
+    "Phương pháp: ước cả năm của từng nguồn = số thu lũy kế ÷ tỷ trọng số thu lũy kế cùng kỳ trong tổng thu năm 2025 của nguồn đó; tổng thu là tổng các nguồn. Khoảng tin cậy dùng sai số theo tháng ở sheet ASSUMPTIONS. BVMT = thuế bảo vệ môi trường. Khoảng tin cậy phản ánh xu hướng trong quá khứ và các giả định của mô hình; số thu thực tế có thể nằm ngoài khoảng này. Các nguồn không trùng nhau: thuế GTGT, TTĐB, TNDN và thuế tài nguyên (3.1–3.4) chỉ gồm khu vực ngoài quốc doanh; thuế của DNNN và doanh nghiệp ĐTNN ở dòng riêng; xổ số là dòng riêng. Các dòng và biểu đồ in nghiêng (khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân) là dòng ghi nhớ: đã gồm trong các nguồn thu.")
     + manNote((en, v) => LANG === "vi" ? v : en)
     + "<br>" + srcNote((en, v) => LANG === "vi" ? v : en) + T1(" Generated from CanTho_Revenue_Monitoring_Tool.xlsx.", " Tạo từ CanTho_Revenue_Monitoring_Tool.xlsx.");
 }
@@ -737,7 +810,12 @@ function reportXml(L){
   const rows2 = [[TH(S("No.", "STT"), W2[0]), TH(S("Revenue source", "Nguồn thu"), W2[1]), TH(S(`${yr} target`, `Dự toán ${yr}`), W2[2]), TH(S(`Collected, ${a} months`, `Thực hiện ${a} tháng`), W2[3]),
     TH(S("% of target", "% dự toán"), W2[4]), TH(S("Change on same period", "So cùng kỳ"), W2[5]), TH(S("Full-year estimate", "Ước cả năm"), W2[6]), TH(S("Estimate, % of target", "Ước so dự toán (%)"), W2[7])]];
   const pctOr = (v, f) => v == null || !isFinite(v) ? "–" : f(v);
+  const memoW = d => [cell("", W2[0], {i: true}), cell(nm(d), W2[1], {align: "left", i: true}), cell(bn(d.target), W2[2], {i: true}), cell(bn(d.ytd26), W2[3], {i: true}),
+    cell(pctOr(d.pct_target, p2), W2[4], {i: true}), cell(pctOr(d.yoy, v => (v >= 0 ? "+" : "") + nf(v * 100, 1, L) + "%"), W2[5], {i: true}), cell(bn(d.est), W2[6], {i: true}),
+    cell(d.target ? p2(d.est / d.target) : "–", W2[7], {i: true})];
+  const nss = nssRow();
   srcs.forEach((r, i) => {
+    if (r.code === "VAT" && nss) rows2.push(memoW(nss));   // revenue from the non-state sector (3), memo line above 3.1
     rows2.push([cell(String(i + 1), W2[0], {align: "center"}), cell(nm(r), W2[1], {align: "left"}), cell(bn(r.target), W2[2]), cell(bn(r.ytd26), W2[3]),
       cell(p2(r.pct_target), W2[4]), cell((r.yoy >= 0 ? "+" : "") + nf(r.yoy * 100, 1, L) + "%", W2[5]), cell(bn(r.est), W2[6]), cell(p2(r.est / r.target), W2[7])]);
     // SOE and FIE tax lines: memo rows, already included in the source above
@@ -746,32 +824,34 @@ function reportXml(L){
       cell(pctOr(d.yoy, v => (v >= 0 ? "+" : "") + nf(v * 100, 1, L) + "%"), W2[5], {i: true, sz: 19}), cell(bn(d.est), W2[6], {i: true, sz: 19}),
       cell(d.target ? p2(d.est / d.target) : "–", W2[7], {i: true, sz: 19})]));
   });
+  memoTail().forEach(d => rows2.push(memoW(d)));
   rows2.push([cell("", W2[0], {b: true}), cell(nm(tot), W2[1], {align: "left", b: true}), cell(bn(tot.target), W2[2], {b: true}), cell(bn(tot.ytd26), W2[3], {b: true}),
     cell(p2(tot.pct_target), W2[4], {b: true}), cell((tot.yoy >= 0 ? "+" : "") + nf(tot.yoy * 100, 1, L) + "%", W2[5], {b: true}), cell(bn(tot.est), W2[6], {b: true}), cell(p2(tot.est / tot.target), W2[7], {b: true})]);
   b += wtable(rows2, W2, {header: true});
   b += para(run(S(`Note: ${srcNote((en, v) => en).replace(/^Sources: /, "")} The full-year estimate of each source is its collection to date divided by the share of its ${yc} revenue collected by the same month.${manNote((en, v) => en)} Revenue sources do not overlap: VAT, CIT and excise cover the non-state sector only; taxes paid by SOEs and foreign-invested enterprises are reported in their own lines.${m.dash_url ? ` The interactive dashboard is available at ${m.dash_url}.` : ""}`,
     `Ghi chú: ${srcNote((en, v) => v).replace(/^Nguồn: /, "")} Ước cả năm của từng nguồn thu bằng số thu lũy kế chia cho tỷ trọng số thu lũy kế cùng kỳ trong tổng thu cả năm ${yc} của nguồn đó.${manNote((en, v) => v)} Các nguồn thu không trùng lặp: thuế GTGT, TNDN, TTĐB chỉ gồm khu vực ngoài quốc doanh; thuế của doanh nghiệp nhà nước và doanh nghiệp có vốn đầu tư nước ngoài được tính ở dòng riêng.${m.dash_url ? ` Dashboard trực tuyến: ${m.dash_url}.` : ""}`), {i: true, sz: 22}), {before: 120});
   const acr = (DATA.acronyms || []).map(x => vi ? `${x.vi}: ${x.vi_def.charAt(0).toLowerCase() + x.vi_def.slice(1)}` : `${x.en}: ${x.en_def.charAt(0).toLowerCase() + x.en_def.slice(1)}`);
-  if (acr.length) b += para(run(S("Rows in italics under central SOEs, local SOEs and FIEs: tax lines, already included in the row above. Abbreviations: ",
-      "Các dòng in nghiêng dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: chi tiết theo sắc thuế, đã gồm trong dòng phía trên. Chữ viết tắt: ") + acr.join("; ") + ".", {i: true, sz: 22}), {before: 60});
-  const inc = srcs.filter(r => r.incl_en);
+  if (acr.length) b += para(run(S("Rows in italics under central SOEs, local SOEs and FIEs: tax lines, already included in the row above. Unnumbered rows in italics (revenue from the non-state sector, totals by tax, total discretionary, total private sector): memo lines, already counted in the sources and not added to the total. Abbreviations: ",
+      "Các dòng in nghiêng dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: chi tiết theo sắc thuế, đã gồm trong dòng phía trên. Các dòng in nghiêng không đánh số (thu từ khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): dòng ghi nhớ, đã gồm trong các nguồn thu và không cộng vào tổng. Chữ viết tắt: ") + acr.join("; ") + ".", {i: true, sz: 22}), {before: 60});
+  const inc = withNss(srcs).concat(memoTail()).filter(r => r.incl_en);
   if (inc.length) b += para(run(S("What each revenue source includes: ", "Nội dung từng nguồn thu: ") + inc.map(r => `${sname(r)}: ${vi ? r.incl_vi : r.incl_en}`).join(" "), {i: true, sz: 22}), {before: 60});
   b += para(S("The Department of Finance reports to the City People's Committee for its information and direction.", "Sở Tài chính báo cáo Ủy ban nhân dân thành phố xem xét, chỉ đạo."), {before: 120});
   const sigL = [para(run(S("Recipients:", "Nơi nhận:"), {b: true, i: true, sz: 24}), {indent: false, after: 0, align: "left"}), para(run(S("- As above;\n- Archive.", "- Như trên;\n- Lưu: VT, NS."), {sz: 22}), {indent: false, after: 0, align: "left", line: 240})];
   const sigR = [center(S("DIRECTOR", "GIÁM ĐỐC"), {b: true, sz: 26})];
   b += wtable([[cell(sigL, 4677, {border: false}), cell(sigR, 4677, {border: false})]], [4677, 4677], {border: false});
   // ---- appendix: one chart per revenue source (BY_SOURCE sheet of the tool)
-  const sm = srcs.map((r, i) => ({r, img: REPORT_IMG["c-sm" + (i + 1)]})).filter(x => x.img);
+  // total domestic revenue, every source (with the non-state sector), then the memo totals: the same list as section 5 of the dashboard
+  const sm = smList().map((r, i) => ({r: i ? r : Object.assign({}, r, {lines: ""}), img: REPORT_IMG["c-sm" + i]})).filter(x => x.img);
   if (sm.length){
     b += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     b += center(S("APPENDIX", "PHỤ LỤC"), {b: true, sz: 26});
-    b += center(S(`Charts by revenue source, data to the end of ${MEN_FULL[a - 1]} ${yr} (VND billion)`, `Biểu đồ theo từng nguồn thu, số liệu đến hết tháng ${a} năm ${yr} (tỷ đồng)`), {b: true, sz: 24, after: 80});
+    b += center(S(`Charts for total domestic revenue and by revenue source, data to the end of ${MEN_FULL[a - 1]} ${yr} (VND billion)`, `Biểu đồ tổng thu nội địa và theo từng nguồn thu, số liệu đến hết tháng ${a} năm ${yr} (tỷ đồng)`), {b: true, sz: 24, after: 80});
     b += para(run(S(`Each chart: ${yr} cumulative collection (navy), ${yr} target phased on the ${yc} profile (orange dashed), ${yc} cumulative collection (grey), estimate for the remaining months to December (blue dashed) with its ${p0(m.conf)} range (shaded).`,
       `Mỗi biểu đồ: số thu lũy kế năm ${yr} (xanh đậm), dự toán ${yr} phân bổ theo diễn biến thu năm ${yc} (cam, nét đứt), số thu lũy kế năm ${yc} (xám), ước các tháng còn lại đến tháng 12 (xanh, nét đứt) và khoảng tin cậy ${p0(m.conf)} (vùng tô).`), {i: true, sz: 22}), {indent: false, after: 120});
     const WA = [4677, 4677], rowsA = [];   // two charts per row
     const pc = v => (v >= 0 ? "+" : "") + nf(v * 100, 1, L) + "%";
-    const cellA = (x, k) => cell([para(run(`${k}. ${nm(x.r)}`, {b: true, sz: 21}), {indent: false, after: 0, line: 240, align: "left"}),
-      para(run(S(`Budget revenue line ${x.r.lines}\nEstimate ${bn(x.r.est)} vs target ${bn(x.r.target)} (${pc(x.r.vs_target)})`, `Dòng thu ngân sách ${x.r.lines}\nƯớc cả năm ${bn(x.r.est)}, dự toán ${bn(x.r.target)} (${pc(x.r.vs_target)})`), {sz: 19, color: "404040"}), {indent: false, after: 40, line: 240, align: "left"}),
+    const cellA = (x, k) => cell([para(run(`${k}. ${nm(x.r)}`, {b: true, i: !!x.r.memo, sz: 21}), {indent: false, after: 0, line: 240, align: "left"}),
+      para(run(S(`${x.r.lines ? "Budget revenue line" + (/[+]/.test(x.r.lines) ? "s " : " ") + x.r.lines : x.r.memo ? "Memo line, not added to the total" : "All budget revenue lines"}\nEstimate ${bn(x.r.est)} vs target ${bn(x.r.target)} (${pc(x.r.vs_target)})`, `${x.r.lines ? "Dòng thu ngân sách " + x.r.lines : x.r.memo ? "Dòng ghi nhớ, không cộng vào tổng" : "Tất cả các dòng thu"}\nƯớc cả năm ${bn(x.r.est)}, dự toán ${bn(x.r.target)} (${pc(x.r.vs_target)})`), {sz: 19, color: "404040"}), {indent: false, after: 40, line: 240, align: "left"}),
       para(picture(x.img, 7.6, nm(x.r)), {indent: false, after: 120, line: 240, align: "center"})], WA[0], {border: false, valign: "top"});
     for (let i = 0; i < sm.length; i += 2)
       rowsA.push([0, 1].map(j => sm[i + j] ? cellA(sm[i + j], i + j + 1) : cell([para("", {indent: false})], WA[j], {border: false})));
@@ -788,8 +868,8 @@ const REPORT_SIZES = {"c-top": [680, 330], "c-stk": [680, 360], "c-fan": [680, 3
   "c-mixa": [680, 380], "c-mixm": [680, 380], "c-ou": [680, 380]};
 const whiteBg = {id: "whiteBg", beforeDraw(ch){ const c = ch.ctx; c.save(); c.globalCompositeOperation = "destination-over"; c.fillStyle = "#fff"; c.fillRect(0, 0, ch.width, ch.height); c.restore(); }};
 function reportCharts(L){
-  const keep = LANG; LANG = L; SINK = {};
-  try { drawCharts(); } finally { LANG = keep; }
+  const keep = LANG, keepSel = SEL; LANG = L; SINK = {}; SEL = null;
+  try { drawCharts(); } finally { LANG = keep; SEL = keepSel; }
   const cfgs = SINK; SINK = null;
   const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-20000px;top:0;";
   document.body.appendChild(box);

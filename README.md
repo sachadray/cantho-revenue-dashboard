@@ -6,6 +6,9 @@ Monthly monitoring of Can Tho City's domestic budget revenue against the annual 
 answers (on track? extra revenue? pace vs last year? balance across sources? sources to watch?), the
 full-year estimate with its confidence range, charts by revenue source, and a table of every source
 with the SOE and FIE revenue broken down by tax, followed by acronyms and what each source includes.
+Memo lines in italics: revenue from the non-state sector, totals by tax (VAT, CIT, excise, natural resource
+tax), total discretionary and total private sector. Click a source in the charts of sections 3, 4 or 5 to
+highlight it and show its values; click again for the default view.
 English or Vietnamese (EN · VI buttons at the top of the page).
 
 Prepared by the World Bank team for the Can Tho Department of Finance (DOF). Data: DOF monthly revenue
