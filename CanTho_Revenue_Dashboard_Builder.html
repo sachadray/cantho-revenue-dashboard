@@ -49,6 +49,7 @@
   .chartbox{position:relative;height:320px}
   .sm[data-src]{cursor:pointer;transition:box-shadow .15s}.sm[data-src]:hover{box-shadow:0 0 0 2px #9DC3E6}.sm[data-src]:focus-visible{outline:2px solid var(--navy)}
   .sm.picked{grid-column:span 2;grid-row:span 2;box-shadow:0 0 0 3px var(--navy)}.sm.picked .chartbox{height:340px}.sm.picked h4{font-size:15px}
+  .smlg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:#555;margin:-4px 0 9px}.smlg i{display:inline-block;width:28px;height:12px;margin-right:6px;vertical-align:-2px;box-sizing:border-box}
   .srclink{cursor:pointer}.figlink{cursor:pointer;border-radius:6px;transition:background .15s}.figlink:hover{background:#EEF3F9}.figlink:focus-visible{outline:2px solid var(--navy)}.card .one .srclink{color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}.mini.srclink:hover{filter:brightness(1.15)}
   .tgl{display:flex;gap:4px;margin:-4px 0 10px}.tgl .btn{padding:3px 11px;font-size:12px;background:#fff;color:var(--navy);border:1px solid #C9D3E0}.tgl .btn.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
   #srcmodal{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -556,7 +557,11 @@ function render(){
     <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div></div><div class="pickinfo" id="pick4">${pickInfo(4)}</div>`;
   h += SEC("5. Each revenue source: 2026 cumulative vs target path and 2025", "5. Từng nguồn thu: lũy kế 2026 so với lộ trình dự toán và năm 2025") +
     `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}"><button class="btn${GRP5 ? "" : " sel"}" data-tgl="5" data-v="0" aria-pressed="${!GRP5}">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${GRP5 ? " sel" : ""}" data-tgl="5" data-v="1" aria-pressed="${GRP5}">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div>` +
-    `<div class="note" style="font-size:11.5px;color:#6B7280;margin:-4px 0 8px">${T1(`Navy = 2026 cumulative · orange dashed = 2026 target path · grey = 2025 cumulative · blue dashed = estimate for T${Math.min(12, a + 1)}–T12, with the ${pct(m.conf, 0)} range shaded`, `Xanh đậm = lũy kế 2026 · cam nét đứt = lộ trình dự toán 2026 · xám = lũy kế 2025 · xanh nét đứt = ước T${Math.min(12, a + 1)}–T12, vùng tô: khoảng tin cậy ${pct(m.conf, 0)}`)}</div><div class="grid5">` +
+    // legend of the small charts, drawn as the charts draw it
+    `<div class="smlg" aria-label="${T1("Legend", "Chú giải")}"><span><i style="background:${C.navy};border:2px solid ${C.navy}"></i>${T1("2026 cumulative", "Lũy kế 2026")}</span>
+      <span><i style="border:2px dashed ${C.orange};background:rgba(0,0,0,.06)"></i>${T1("2026 target path", "Lộ trình dự toán 2026")}</span>
+      <span><i style="border:2px solid ${C.grey};background:rgba(0,0,0,.08)"></i>${T1("2025 cumulative", "Lũy kế 2025")}</span>
+      <span><i style="border:2px dashed ${C.blue};background:rgba(0,0,0,.06)"></i>${T1("Estimate", "Ước")}</span></div><div class="grid5">` +
     smView().map((r, i) => `<div class="panel sm${r.memo ? " memo" : ""}${SEL === r.code ? " picked" : ""}" data-src="${r.code}" tabindex="0" role="button" aria-pressed="${SEL === r.code}" title="${T1("Click to highlight this source and show its values; click again for the default view", "Bấm để làm nổi bật nguồn thu này và hiện số liệu; bấm lần nữa để trở lại")}"><h4>${short(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${r.flag || ""}</span></div><div class="chartbox"><canvas id="c-sm${i}" role="img" aria-label="${full(r)}: ${T1("monthly collection 2026 vs 2025 and estimate", "thu hàng tháng 2026 so với 2025 và ước")}"></canvas></div></div>`).join("") + `</div>`;
   h += SEC("6. Revenue sources: collection, estimate and flags", "6. Các nguồn thu: số thu, ước cả năm và cảnh báo") + `<div class="panel" style="overflow-x:auto" id="tbl">${table()}</div>`;
   main.innerHTML = h;
@@ -849,7 +854,7 @@ function reportXml(L){
   const period = vi ? (a > 1 ? `tháng ${a} và ${a} tháng năm ${yr}` : `tháng 1 năm ${yr}`) : (a > 1 ? `${MEN_FULL[a - 1]} and the first ${a} months of ${yr}` : `January ${yr}`);
   const ytdLabel = vi ? `${a} tháng` : (a > 1 ? `the first ${a} months` : "January");
   const nm = r => vi ? r.vi : r.en;
-  const sname = r => (vi ? r.short_vi : r.short_en).replace(/\s*\([^)]*\)\s*$/, "");
+  const sname = r => r.code === "EPT" ? (vi ? "Thuế bảo vệ môi trường" : "Environmental protection tax") : (vi ? r.short_vi : r.short_en).replace(/\s*\([^)]*\)\s*$/, "");
   let b = "";
   // ---- header block (administrative layout)
   const hdrL = [center(S("CAN THO CITY PEOPLE'S COMMITTEE", "UBND THÀNH PHỐ CẦN THƠ"), {sz: 24}), center(S("DEPARTMENT OF FINANCE", "SỞ TÀI CHÍNH"), {b: true, sz: 24}),
@@ -986,8 +991,8 @@ function reportXml(L){
   rows2.push([cell("", W2[0], {b: true}), cell(nm(tot), W2[1], {align: "left", b: true}), cell(bn(tot.target), W2[2], {b: true}), cell(bn(tot.ytd26), W2[3], {b: true}),
     cell(p2(tot.pct_target), W2[4], {b: true}), cell((tot.yoy >= 0 ? "+" : "") + nf(tot.yoy * 100, 1, L) + "%", W2[5], {b: true}), cell(bn(tot.est), W2[6], {b: true}), cell(p2(tot.est / tot.target), W2[7], {b: true})]);
   b += wtable(rows2, W2, {header: true});
-  b += para(run(S(`Note: ${srcNote((en, v) => en).replace(/^Sources: /, "")} The full-year estimate of each source is its collection to date divided by the share of its ${yc} revenue collected by the same month.${manNote((en, v) => en)} Revenue sources do not overlap: VAT, CIT and excise cover the non-state sector only; taxes paid by SOEs and foreign-invested enterprises are reported in their own lines.${m.dash_url ? ` The interactive dashboard is available at ${m.dash_url}.` : ""}`,
-    `Ghi chú: ${srcNote((en, v) => v).replace(/^Nguồn: /, "")} Ước cả năm của từng nguồn thu bằng số thu lũy kế chia cho tỷ trọng số thu lũy kế cùng kỳ trong tổng thu cả năm ${yc} của nguồn đó.${manNote((en, v) => v)} Các nguồn thu không trùng lặp: thuế GTGT, TNDN, TTĐB chỉ gồm khu vực ngoài quốc doanh; thuế của doanh nghiệp nhà nước và doanh nghiệp có vốn đầu tư nước ngoài được tính ở dòng riêng.${m.dash_url ? ` Dashboard trực tuyến: ${m.dash_url}.` : ""}`), {i: true, sz: 22}), {before: 120});
+  b += para(run(S(`Note: ${srcNote((en, v) => en).replace(/^Sources: /, "")} The full-year estimate of each source is its collection to date divided by the share of its ${yc} revenue collected by the same month.${manNote((en, v) => en)}`,
+    `Ghi chú: ${srcNote((en, v) => v).replace(/^Nguồn: /, "")} Ước cả năm của từng nguồn thu bằng số thu lũy kế chia cho tỷ trọng số thu lũy kế cùng kỳ trong tổng thu cả năm ${yc} của nguồn đó.${manNote((en, v) => v)}`), {i: true, sz: 22}), {before: 120});
   const acr = (DATA.acronyms || []).map(x => vi ? `${x.vi}: ${x.vi_def.charAt(0).toLowerCase() + x.vi_def.slice(1)}` : `${x.en}: ${x.en_def.charAt(0).toLowerCase() + x.en_def.slice(1)}`);
   if (acr.length) b += para(run(S("Rows in italics under central SOEs, local SOEs and FIEs: tax lines, already included in the row above. Unnumbered rows in italics (total SOEs, revenue from the non-state sector, totals by tax, total discretionary, total private sector): memo lines, already counted in the sources and not added to the total. Abbreviations: ",
       "Các dòng in nghiêng dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: chi tiết theo sắc thuế, đã gồm trong dòng phía trên. Các dòng in nghiêng không đánh số (tổng DNNN, thu từ khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): dòng ghi nhớ, đã gồm trong các nguồn thu và không cộng vào tổng. Chữ viết tắt: ") + acr.join("; ") + ".", {i: true, sz: 22}), {before: 60});
@@ -1033,9 +1038,10 @@ function reportCharts(L){
   document.body.appendChild(box);
   const out = {};
   for (const id in cfgs){
-    const sm = id.startsWith("c-sm"), wh = sm ? [340, 215] : (REPORT_SIZES[id] || [680, 300]);
+    const sm = id.startsWith("c-sm"), wh = sm ? [372, 262] : (REPORT_SIZES[id] || [680, 300]);
     const cv = document.createElement("canvas"); cv.style.width = wh[0] + "px"; cv.style.height = wh[1] + "px"; box.appendChild(cv);
     const cfg = cfgs[id];
+    if (sm) cfg.options.plugins.legend = {display: true, position: "bottom", labels: {boxWidth: 12, padding: 6, font: {size: 9.5}, filter: x => ![3, 4].includes(x.datasetIndex)}};
     cfg.options.responsive = false; cfg.options.animation = false; cfg.options.devicePixelRatio = 2.5;
     cfg.plugins = (cfg.plugins || []).concat([whiteBg]);
     cv.width = wh[0]; cv.height = wh[1];
