@@ -49,7 +49,7 @@
   .chartbox{position:relative;height:320px}
   .sm[data-src]{cursor:pointer;transition:box-shadow .15s}.sm[data-src]:hover{box-shadow:0 0 0 2px #9DC3E6}.sm[data-src]:focus-visible{outline:2px solid var(--navy)}
   .sm.picked{grid-column:span 2;grid-row:span 2;box-shadow:0 0 0 3px var(--navy)}.sm.picked .chartbox{height:340px}.sm.picked h4{font-size:15px}
-  .srclink{cursor:pointer}.card .one .srclink{color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}.mini.srclink:hover{filter:brightness(1.15)}
+  .srclink{cursor:pointer}.figlink{cursor:pointer;border-radius:6px;transition:background .15s}.figlink:hover{background:#EEF3F9}.figlink:focus-visible{outline:2px solid var(--navy)}.card .one .srclink{color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}.mini.srclink:hover{filter:brightness(1.15)}
   .tgl{display:flex;gap:4px;margin:-4px 0 10px}.tgl .btn{padding:3px 11px;font-size:12px;background:#fff;color:var(--navy);border:1px solid #C9D3E0}.tgl .btn.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
   #srcmodal{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
   #srcmodal .mbox{background:#fff;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(820px,100%);max-height:100%;overflow:auto;padding:14px 18px 12px;position:relative}
@@ -314,8 +314,8 @@ function chart(id, cfg){
   cfg.plugins = (cfg.plugins || []).concat([valueLabels]);
   if (SINK) { SINK[id] = cfg; return; }
   // any other chart: a click on a series (or its legend item) highlights it and shows its values; a click on blank space, the default view
+  if (HL && HL.id === id && !cfg.noClick) applyHL(cfg);
   if (!cfg.noClick && !cfg.options.onClick){
-    if (HL && HL.id === id) applyHL(cfg);
     cfg.options.onClick = (e, els, ch) => { const di = hlHit(e, ch), lb = di == null ? null : ch.data.datasets[di].label; setTimeout(() => di == null ? resetAll() : setHL(id, lb)); };
     cfg.options.onHover = (e, els, ch) => { e.native.target.style.cursor = hlHit(e, ch) != null ? "pointer" : "default"; };
     const lg = cfg.options.plugins.legend;
@@ -339,17 +339,17 @@ function applyHL(cfg){
     {padding: Object.assign({top: 22, right: 14}, typeof pd === "object" ? pd : {}, {top: Math.max(22, (pd && pd.top) || 0)})});
 }
 // the series under the pointer: a bar it is on, else the nearest point or line within 22 px
-function hlHit(e, ch){
+function hlHit(e, ch, lineOnly, near){
   const pos = Chart.helpers.getRelativePosition(e, ch), A = ch.chartArea;
   if (pos.x < A.left - 4 || pos.x > A.right + 4 || pos.y < A.top - 8 || pos.y > A.bottom + 4) return null;
   let best = null, bd = 1e9;
   ch.data.datasets.forEach((d, di) => { if (d.nohl) return; const m = ch.getDatasetMeta(di); if (m.hidden) return;
     const pts = m.data.filter((el, i) => d.data[i] != null);
-    if (m.type === "bar"){ pts.forEach(el => { if (el.inRange(pos.x, pos.y)) { bd = 0; best = di; } }); return; }
+    if (m.type === "bar"){ if (lineOnly) return; pts.forEach(el => { if (el.inRange(pos.x, pos.y)) { bd = 0; best = di; } }); return; }
     pts.forEach((el, i) => { const dd = Math.hypot(el.x - pos.x, el.y - pos.y); if (dd < bd) { bd = dd; best = di; }
       const nx = pts[i + 1]; if (nx){ const vx = nx.x - el.x, vy = nx.y - el.y, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((pos.x - el.x) * vx + (pos.y - el.y) * vy) / L2));
         const ds = Math.hypot(el.x + t * vx - pos.x, el.y + t * vy - pos.y); if (ds < bd) { bd = ds; best = di; } } }); });
-  return bd <= 22 ? best : null;
+  return bd <= (near || 22) ? best : null;
 }
 const H3 = (en, vi) => `<h3>${Y(LANG === "vi" ? vi : en)}</h3>`;
 const panel = (id, en, vi, h, note) => `<div class="panel">${H3(en, vi)}<div class="chartbox" style="height:${h || 320}px"><canvas id="${id}" role="img" aria-label="${Y(LANG === "vi" ? vi : en)}"></canvas></div>${note ? `<div class="note">${note}</div>` : ""}</div>`;
@@ -495,7 +495,7 @@ function render(){
   const mDev = tot.m26_last / mTgt - 1;
   const card = (q, full, big, bigCol, ch, viz, line, det) => `<div class="card">
     <div class="q" title="${Y(T(full[0], full[1]))}">${q} · ${T(full[2], full[3])}</div>
-    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : ""}">${viz}</div>
+    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : " figlink"}"${q === "Q5" ? "" : ` data-fig="${({Q1: "TOTAL", Q2: "c-fan", Q3: "c-stk", Q4: "c-mixa"})[q]}" role="button" tabindex="0" title="${T1("Click to see the full chart", "Bấm để xem biểu đồ đầy đủ")}"`}>${viz}</div>
     <div class="one">${line}</div>
     <details><summary>${T("Details", "Chi tiết")}</summary><div class="fq">${T(full[0], full[1])}</div><ul>${det}</ul></details></div>`;
   const q1Col = q1 === 3 ? BAD : GOOD;
@@ -632,6 +632,8 @@ function wirePick(){
     p.onclick = () => pick(p.dataset.src);
     p.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(p.dataset.src); } }; });
   document.querySelectorAll(".pickinfo").forEach(pi => pi.onclick = e => { if (e.target.closest(".reset")) resetAll(); });
+  document.querySelectorAll(".figlink").forEach(el => { el.onclick = e => { e.stopPropagation(); showFig(el.dataset.fig); };
+    el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showFig(el.dataset.fig); } }; });
   document.querySelectorAll(".srclink").forEach(el => { el.onclick = e => { e.stopPropagation(); e.preventDefault(); showSrc(el.dataset.src); };
     el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showSrc(el.dataset.src); } }; });
   document.querySelectorAll(".tgl button").forEach(b => b.onclick = () => {
@@ -641,24 +643,51 @@ function wirePick(){
 // a click anywhere else on the page (not on a chart, a picked chart, a toggle or a button): back to the default view
 document.addEventListener("click", e => {
   if (!SEL && !HL) return;
-  if (e.target.closest("canvas, .sm[data-src], .pickinfo, .tgl, #srcmodal, .srclink, button, summary, th, a, input")) return;
+  if (e.target.closest("canvas, .sm[data-src], .pickinfo, .tgl, #srcmodal, .srclink, .figlink, button, summary, th, a, input")) return;
   resetAll();
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (MODAL) closeSrc(); else resetAll(); } });
 // the Q5 answer: a click on a source opens its chart (as in section 5) in a window over the page
 let MODAL = null;
-function showSrc(code){
-  const r0 = row(code); if (!r0) return; closeSrc();
-  const r = r0, box = document.createElement("div"); box.id = "srcmodal";
-  box.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-label="${full(r)}"><button class="btn mclose" aria-label="${T1("Close", "Đóng")}">×</button>
-    <h4>${label(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${flagTxt(r.flag)}</span>
-    · ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.pct_target)} ${T1("of target", "dự toán")}) · ${sgn(r.yoy)} ${T1(`on the same months of ${YC}`, `so cùng kỳ ${YC}`)}</div>
-    <div class="chartbox" style="height:380px"><canvas id="c-modal" role="img" aria-label="${full(r)}"></canvas></div>
-    <div class="note" style="font-size:11.5px;color:#6B7280;margin-top:4px">${T1("Shaded: range of the estimate. Press Esc or click outside to close.", "Vùng tô: khoảng tin cậy của ước. Bấm Esc hoặc bấm ra ngoài để đóng.")}</div></div>`;
+function openModal(title, sub, cfg, h, extra){
+  closeSrc();
+  const box = document.createElement("div"); box.id = "srcmodal";
+  box.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-label="${String(title).replace(/<[^>]+>/g, "").replace(/"/g, "&quot;")}"><button class="btn mclose" aria-label="${T1("Close", "Đóng")}">×</button>
+    <h4>${title}</h4>${sub ? `<div class="sv">${sub}</div>` : ""}${extra || ""}
+    <div class="chartbox" style="height:${h || 380}px"><canvas id="c-modal" role="img" aria-label="${String(title).replace(/<[^>]+>/g, "").replace(/"/g, "&quot;")}"></canvas></div>
+    <div class="note" style="font-size:11.5px;color:#6B7280;margin-top:4px">${T1("Press Esc or click outside to close.", "Bấm Esc hoặc bấm ra ngoài để đóng.")}</div></div>`;
   document.body.appendChild(box);
   box.onclick = e => { if (e.target === box || e.target.closest(".mclose")) closeSrc(); };
-  const cfg = smCfg(r, true); cfg.noClick = true; cfg.noKeep = true;
+  // in the window the chart only shows tooltips (a click there does not change the page behind)
+  delete cfg.options.onClick; delete cfg.options.onHover;
+  const lg = cfg.options.plugins && cfg.options.plugins.legend; if (lg) { delete lg.onClick; delete lg.onHover; delete lg.onLeave; }
+  cfg.noClick = true; cfg.noKeep = true;
   MODAL = chart("c-modal", cfg); box.querySelector(".mclose").focus();
+  return box;
+}
+function showSrc(code){
+  const r = row(code); if (!r) return;
+  openModal(label(r), `${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${flagTxt(r.flag)}</span>
+    · ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.pct_target)} ${T1("of target", "dự toán")}) · ${sgn(r.yoy)} ${T1(`on the same months of ${YC}`, `so cùng kỳ ${YC}`)} · ${T1("shaded: range of the estimate", "vùng tô: khoảng tin cậy")}`,
+    smCfg(r, true), 380);
+}
+// the configuration of one dashboard chart in the default view (grp4: section 4 by group)
+function cfgOf(id, grp4){
+  const keep = [SEL, HL, GRP4, GRP5]; SEL = null; HL = null; GRP4 = !!grp4; SINK = {};
+  try { drawCharts(); return SINK[id]; } finally { SINK = null; [SEL, HL, GRP4, GRP5] = keep; }
+}
+const panelTitle = id => { const c = document.getElementById(id), h = c && c.closest(".panel").querySelector("h3"); return h ? h.innerHTML : ""; };
+// Q1-Q4: a click on the small picture opens the full figure (Q1: total domestic revenue as in section 5, Q2: section 2 left,
+// Q3: section 3, Q4: section 4 left, with its toggle)
+function showFig(f, grp){
+  if (f === "TOTAL") return showSrc("TOTAL");
+  if (f !== "c-mixa") return openModal(panelTitle(f), "", cfgOf(f), f === "c-stk" ? 470 : 400);
+  grp = grp == null ? GRP4 : grp;
+  const title = grp ? T1("Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)")
+    : T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)");
+  const tg = `<div class="tgl" style="margin:6px 0 4px"><button class="btn${grp ? "" : " sel"}" data-m="0">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${grp ? " sel" : ""}" data-m="1">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div>`;
+  const box = openModal(title, "", cfgOf("c-mixa", grp), 470, tg);
+  box.querySelectorAll("[data-m]").forEach(b => b.onclick = e => { e.stopPropagation(); showFig("c-mixa", b.dataset.m === "1"); });
 }
 function closeSrc(){ if (MODAL) { MODAL.destroy(); MODAL = null; } const b = document.getElementById("srcmodal"); if (b) b.remove(); }
 function pickInfo(sec){
@@ -674,9 +703,12 @@ function pickInfo(sec){
 // a stacked chart in section 4: clicking a bar segment or a legend item picks that source
 const hitCode = (e, ch) => { const el = ch.getElementsAtEventForMode(e, "point", {intersect: true}, false).filter(x => ch.data.datasets[x.datasetIndex].code)[0];
   return el ? ch.data.datasets[el.datasetIndex].code : null; };
-const pickOpts = () => ({onClick: (e, els, ch) => { const c = hitCode(e, ch); setTimeout(() => c ? pick(c) : resetAll()); },
-  onHover: (e, els, ch) => { e.native.target.style.cursor = hitCode(e, ch) ? "pointer" : "default"; }});
-const pickLegend = (base) => Object.assign({}, base, {onClick: (e, item, lg) => { const c = lg.chart.data.datasets[item.datasetIndex].code; if (c) setTimeout(() => pick(c)); },
+// a click right on the target line (within 8 px) picks the line, even over a bar; elsewhere the bar's source
+const pickOpts = () => ({onClick: (e, els, ch) => { const dl = hlHit(e, ch, true, 8), c = dl != null ? null : hitCode(e, ch), di = dl != null ? dl : c ? null : hlHit(e, ch, true), id = ch.canvas.id;
+    setTimeout(() => c ? pick(c) : di != null ? setHL(id, ch.data.datasets[di].label) : resetAll()); },
+  onHover: (e, els, ch) => { e.native.target.style.cursor = hitCode(e, ch) || hlHit(e, ch, true) != null ? "pointer" : "default"; }});
+const pickLegend = (base) => Object.assign({}, base, {onClick: (e, item, lg) => { const d = lg.chart.data.datasets[item.datasetIndex], id = lg.chart.canvas.id;
+    setTimeout(() => d.code ? pick(d.code) : setHL(id, d.label)); },
   onHover: e => { e.native.target.style.cursor = "pointer"; }, onLeave: e => { e.native.target.style.cursor = "default"; }});
 const fade = hex => { const h = String(hex).replace("#", ""); if (h.length !== 6) return hex;
   return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},0.18)`; };
