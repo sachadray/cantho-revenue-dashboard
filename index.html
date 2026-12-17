@@ -27,12 +27,16 @@
   .card .a{color:#fff;font-size:19px;font-weight:bold;padding:10px 10px;text-align:center;line-height:1.3;height:70px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center}
   .card .big{font-size:34px;font-weight:bold;text-align:center;line-height:1.1;padding:10px 8px 4px}.card .big small{font-size:18px;color:#4B5563}
   .chip{align-self:center;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:bold;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
-  .card .viz{padding:8px 12px 0;height:52px}.card .viz svg{width:100%;height:46px;display:block}
+  .card .viz{padding:8px 12px 0;height:66px;box-sizing:border-box}.card .viz svg{width:100%;height:46px;display:block;margin-top:5px}
+  .card .viz .chips{margin-top:5px}
   .card .one{padding:4px 12px 6px;font-size:13px;line-height:1.35;text-align:center;color:#1F2933;height:46px;box-sizing:border-box;overflow:hidden}
   .card details{border-top:1px solid #E5E7EB;padding:4px 12px 6px;font-size:12.5px}
   .card details summary{cursor:pointer;color:var(--navy);font-weight:bold;font-size:12px}
   .card details .fq{font-style:italic;color:#4B5563;margin:4px 0}.card details ul{padding:2px 0 4px}
   .chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;height:46px}
+  .card .viz.q5{padding-top:4px}.card .viz .chips.q5{margin-top:0;flex-direction:column;flex-wrap:nowrap;gap:3px;height:58px;justify-content:center}
+  .chips.q5 .ln{display:flex;gap:3px;max-width:100%;justify-content:center}.chips.q5 .ln .mini:last-child{flex:none}
+  .chips.q5 .mini{font-size:11.5px;padding:1px 7px;line-height:15px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
   .mini{border-radius:4px;padding:2px 7px;font-size:12px;font-weight:bold;color:#fff}.mini.bad{background:#C0392B}.mini.good{background:#2E8B57}
   .card .k{padding:10px 12px 4px;font-size:14px;font-weight:bold;color:var(--navy);line-height:1.35}
   .card ul{list-style:none;margin:0;padding:4px 12px 8px;font-size:12.5px;line-height:1.45}
@@ -80,7 +84,7 @@
     .card .big{font-size:24px;padding:3px 0 2px 10px;text-align:left;white-space:nowrap}.card .big small{font-size:13px}
     .chip{justify-self:start;align-self:center;font-size:11.5px;padding:2px 9px;margin-right:10px}
     .card .viz{display:none}
-    .card .viz.keep{display:block;grid-column:1/-1;height:auto;padding:0 10px 2px}.card .viz.keep .chips{height:auto;justify-content:flex-start}
+    .card .viz.keep{display:block;grid-column:1/-1;height:auto;padding:0 10px 2px}.card .viz.keep .chips{height:auto;justify-content:flex-start}.card .viz.keep .chips.q5{flex-direction:row;flex-wrap:wrap;height:auto;margin-top:0}
     .mini{font-size:11px;padding:1px 6px}
     .card .one{grid-column:1/-1;height:auto;max-height:36px;padding:0 10px 5px;font-size:12px;text-align:left;line-height:1.3}
     .card details{grid-column:1/-1;border-top:0;padding:0 10px}
@@ -296,8 +300,13 @@ function fitHeads(){
     const over = () => el.scrollHeight > el.clientHeight + 1 || [...el.querySelectorAll("span")].some(s => s.offsetWidth > el.clientWidth - 16);
     while (over() && f > 12) { f -= 0.5; el.style.fontSize = f + "px"; }
   });
+  // the one-line answer under each picture: a smaller font rather than a cut line
+  document.querySelectorAll(".card .one").forEach(el => {
+    el.style.fontSize = ""; let f = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollHeight > el.clientHeight + 1 && f > 10.5) { f -= 0.5; el.style.fontSize = f + "px"; }
+  });
 }
-window.addEventListener("resize", () => { if (document.querySelector(".card .a")) fitHeads(); });
+window.addEventListener("resize", () => { if (document.querySelector(".card")) fitHeads(); });
 // first screen (laptop and wider): size the top chart so the five answers and the chart fill the screen and section 1 starts just below it, with no chart cut by the fold
 function fitTop(){
   const box = document.querySelector("#c-top") && document.querySelector("#c-top").parentElement, fold = document.getElementById("fold");
@@ -409,11 +418,13 @@ function render(){
     <text x="${svgW / 2}" y="42" font-size="10" fill="#1F2933" text-anchor="middle">${svgT("| 2025 split", "| tỷ lệ 2025")}</text>
     <text x="${svgW - 6}" y="42" font-size="10" fill="${C.priv}" font-weight="bold" text-anchor="end">${svgT("private", "tư nhân")}</text></svg>`;
   // Q5: the sources below target as red chips
-  const vizQ5 = `<div class="chips">${under.slice(0, 3).map(r => `<span class="mini bad">▼ ${shortC(r)} ${sbn(r.dev_bn)} (${sgn(r.vs_target, 0)})</span>`).join("")}${under.length > 3 ? `<span class="mini bad">+${under.length - 3}</span>` : ""}${!under.length ? `<span class="mini good">${T1("none below target", "không có nguồn hụt")}</span>` : ""}</div>`;
+  const vizQ5 = `<div class="chips q5">${under.slice(0, 3).map((r, i) => { const c = `<span class="mini bad">▼ ${shortC(r)} ${sbn(r.dev_bn)} (${sgn(r.vs_target, 0)})</span>`;
+      // a fourth source and more: "+N" next to the third, so the three lines stay
+      return i === 2 && under.length > 3 ? `<div class="ln">${c}<span class="mini bad" title="${under.slice(3).map(shortC).join(", ")}">+${under.length - 3}</span></div>` : c; }).join("")}${!under.length ? `<span class="mini good">${T1("none below target", "không có nguồn hụt")}</span>` : ""}</div>`;
   const mDev = tot.m26_last / mTgt - 1;
   const card = (q, full, big, bigCol, ch, viz, line, det) => `<div class="card">
     <div class="q" title="${Y(T(full[0], full[1]))}">${q} · ${T(full[2], full[3])}</div>
-    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep" : ""}">${viz}</div>
+    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : ""}">${viz}</div>
     <div class="one">${line}</div>
     <details><summary>${T("Details", "Chi tiết")}</summary><div class="fq">${T(full[0], full[1])}</div><ul>${det}</ul></details></div>`;
   const q1Col = q1 === 3 ? BAD : GOOD;
