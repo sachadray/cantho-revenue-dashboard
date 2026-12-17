@@ -78,12 +78,22 @@
   .pos{color:var(--green)} .neg{color:var(--red)}
   @media(max-width:1100px){.cards,.kpis{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}.grid5{grid-template-columns:repeat(3,1fr)}}
   @media print{header{position:static}.tools{display:none}}
+  /* the report read in the page (phones): Dashboard / Report toggle in the header */
+  .vtgl{display:none}.vtgl .btn{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55)}.vtgl .btn.sel{background:#fff;color:var(--navy)}
+  #report{display:none;padding:10px 10px 30px}
+  .rdoc{background:#fff;max-width:760px;margin:0 auto;padding:18px 16px;box-shadow:0 1px 3px rgba(0,0,0,.12);border-radius:6px;font-family:"Times New Roman",Times,serif;color:#000;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+  .rdoc p{margin:0}.rdoc img{max-width:100%;height:auto}.rdoc hr{border:0;border-top:1px dashed #B0B7C3;margin:18px 0}
+  .rdoc .rt{width:100%;overflow-x:auto;margin:6px 0}.rdoc table{background:transparent;font-size:inherit;width:100%;table-layout:fixed}.rdoc td{border:0;padding:2px 4px;text-align:inherit}
+  .rdoc table.bd{min-width:520px;font-size:13px;line-height:1.25}.rdoc table.bd td{border:1px solid #808080}.rdoc .fns{font-size:12.5px;border-top:1px solid #999;margin-top:14px;padding-top:6px}
+  .rbar{max-width:760px;margin:0 auto 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
   /* phones: compact header and the five answers as slim rows, so all five fit on the first screen */
   @media(max-width:700px){
     header{position:static;padding:8px 12px;gap:6px}
     header h1{font-size:15px;line-height:1.25} header .sub{display:none}
     .tools{gap:5px} .tools .btn{padding:4px 9px;font-size:12px} .asof{font-size:12px;padding:3px 7px}
     #btn-load,#btn-save,#btn-word{display:none !important}
+    .vtgl{display:inline-flex;gap:0}.vtgl .btn:first-child{border-radius:4px 0 0 4px}.vtgl .btn:last-child{border-radius:0 4px 4px 0;border-left:0}
+    body.rview main,body.rview footer{display:none} body.rview #report{display:block}
     main{padding:8px 10px}
     .cards{grid-template-columns:1fr;gap:7px}
     .card{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;position:relative}
@@ -112,10 +122,12 @@
     <button class="btn" id="btn-load"></button>
     <button class="btn green" id="btn-save"></button>
     <button class="btn word" id="btn-word"></button>
+    <span class="vtgl" id="vtgl"><button class="btn sel" data-view="dash"></button><button class="btn" data-view="report"></button></span>
     <input type="file" id="file" accept=".xlsx,.xlsm" style="display:none">
   </div>
 </header>
 <main id="main"></main>
+<section id="report"></section>
 <footer id="foot"></footer>
 <script id="embedded-data">window.EMBEDDED_DATA = null;</script>
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -221,7 +233,7 @@ function loadFile(file){
       const d = parseExport(XLSX.utils.sheet_to_json(ws, {header: 1, raw: true, defval: null}));
       if (!d.summary.length || d.summary[0].ytd26 == null) { alert("The workbook has no calculated values. Open it in Excel, save, and try again. / Hãy mở file trong Excel, lưu lại rồi thử lại."); return; }
       if (![2, 3].includes(Number(d.meta.version))) { alert("This page needs version 3 of the revenue tool. / Trang này dùng cho phiên bản 3 của công cụ."); return; }
-      DATA = d; render();
+      DATA = d; REPORT_HTML = {}; render();
     } catch (err) { alert("Could not read the file: " + err); }
   };
   rd.readAsArrayBuffer(file);
@@ -407,6 +419,9 @@ function render(){
   document.getElementById("btn-word").textContent = T("Word report", "Báo cáo Word");
   document.getElementById("btn-save").style.display = DATA ? "" : "none";
   document.getElementById("btn-word").style.display = DATA ? "" : "none";
+  document.getElementById("vtgl").style.visibility = DATA ? "" : "hidden";
+  document.querySelectorAll("[data-view]").forEach(b => { b.textContent = b.dataset.view === "dash" ? T("Dashboard", "Dashboard") : T("Report", "Báo cáo"); b.classList.toggle("sel", b.dataset.view === VIEW); b.setAttribute("aria-pressed", b.dataset.view === VIEW); });
+  if (VIEW === "report" && DATA) setTimeout(showReport, 0);
   document.querySelectorAll("[data-lang]").forEach(b => { b.classList.toggle("sel", b.dataset.lang === LANG); b.setAttribute("aria-pressed", b.dataset.lang === LANG); });
   document.documentElement.lang = LANG === "vi" ? "vi" : "en";
   const main = document.getElementById("main");
@@ -1088,6 +1103,56 @@ function makeDocx(L){
 const reportName = L => `CanTho_Revenue_Report_T${DATA.meta.asof}-${DATA.meta.year || 2026}_${L.toUpperCase()}.docx`;
 function download(bytes, name, type){ const blob = new Blob([bytes], {type}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 function saveWord(){ [LANG].forEach(L => download(new Uint8Array(makeDocx(L)), reportName(L), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")); }
+/* ---------- the report read in the page (phones): the same document, shown as HTML; download only on request ---------- */
+let VIEW = "dash", REPORT_HTML = {};
+const TW = v => (Number(v) || 0) / 20;   // twentieths of a point -> pt
+function docxHtml(xml){
+  const urls = {}; MEDIA.forEach(m => urls[m.rid] = URL.createObjectURL(new Blob([m.bytes], {type: "image/png"})));
+  const d = new DOMParser().parseFromString(xml, "application/xml");
+  const kids = (el, n) => [...el.children].filter(c => !n || c.localName === n), one = (el, n) => el && [...el.children].find(c => c.localName === n);
+  const att = (el, n) => el ? (el.getAttribute("w:" + n) ?? el.getAttribute(n)) : null;
+  const H = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const runH = r => { const pr = one(r, "rPr"); let st = "", pre = "", post = "";
+    if (pr){ if (one(pr, "b")) st += "font-weight:bold;"; if (one(pr, "i")) st += "font-style:italic;"; if (one(pr, "u")) st += "text-decoration:underline;";
+      const c = att(one(pr, "color"), "val"); if (c && c !== "auto") st += `color:#${c};`;
+      const z = att(one(pr, "sz"), "val"); if (z) st += `font-size:${(z / 26).toFixed(3)}em;`;
+      if (one(pr, "highlight")) st += "background:#FFF200;";
+      if (att(one(pr, "vertAlign"), "val") === "superscript") { pre = "<sup>"; post = "</sup>"; } }
+    let h = "";
+    for (const c of kids(r)){
+      if (c.localName === "t") h += H(c.textContent);
+      else if (c.localName === "br") h += att(c, "type") === "page" ? "</span><hr><span>" : "<br>";
+      else if (c.localName === "footnoteReference") { const n = att(c, "id"); h += `<a href="#rfn${n}" style="text-decoration:none">${n}</a>`; }
+      else if (c.localName === "drawing") { const bl = c.getElementsByTagNameNS("*", "blip")[0], dp = c.getElementsByTagNameNS("*", "docPr")[0], ex = c.getElementsByTagNameNS("*", "extent")[0];
+        const wcm = ex ? Number(ex.getAttribute("cx")) / 360000 : 16;
+        h += `<img src="${urls[bl && bl.getAttribute("r:embed")] || ""}" alt="${H(dp ? dp.getAttribute("descr") : "").replace(/"/g, "&quot;")}" style="width:${Math.min(100, wcm / 16 * 100).toFixed(1)}%">`; }
+    }
+    return pre + (st ? `<span style="${st}">${h}</span>` : `<span>${h}</span>`) + post; };
+  const paraH = p => { const pr = one(p, "pPr"); let st = "";
+    if (pr){ const jc = att(one(pr, "jc"), "val"), sp = one(pr, "spacing"), ind = one(pr, "ind");
+      st += `text-align:${jc === "both" ? "left" : jc || "left"};`;   // justified text spreads badly on a phone
+      if (sp) st += `margin:${TW(att(sp, "before")) * 0.8}pt 0 ${TW(att(sp, "after")) * 0.8}pt;` + (Number(att(sp, "line")) < 60 ? "line-height:0;font-size:0;" : "");
+      if (ind && att(ind, "firstLine")) st += `text-indent:${TW(att(ind, "firstLine")) * 0.7}pt;`; }
+    const body = kids(p, "r").map(runH).join("");
+    return body.includes("<hr>") && !body.replace(/<[^>]+>/g, "").trim() ? "<hr>" : `<p style="${st}">${body || "&nbsp;"}</p>`; };
+  const tblH = t => { const pr = one(t, "tblPr"), bd = !!one(pr, "tblBorders"), ws = kids(one(t, "tblGrid"), "gridCol").map(g => Number(att(g, "w"))), tw = ws.reduce((a, b) => a + b, 0);
+    return `<div class="rt"><table class="${bd ? "bd" : ""}"><colgroup>${ws.map(w => `<col style="width:${(w / tw * 100).toFixed(2)}%">`).join("")}</colgroup>` +
+      kids(t, "tr").map(tr => "<tr>" + kids(tr, "tc").map(tc => { const cp = one(tc, "tcPr"), f = att(one(cp, "shd"), "fill"), va = att(one(cp, "vAlign"), "val");
+        return `<td style="vertical-align:${va === "center" ? "middle" : va || "top"};${f && f !== "auto" ? "background:#" + f + ";" : ""}">${blocks(tc)}</td>`; }).join("") + "</tr>").join("") + "</table></div>"; };
+  const blocks = el => kids(el).map(c => c.localName === "p" ? paraH(c) : c.localName === "tbl" ? tblH(c) : "").join("");
+  const body = d.getElementsByTagNameNS("*", "body")[0];
+  return blocks(body) + (FOOTNOTES.length ? `<div class="fns">${FOOTNOTES.map((t, k) => `<p id="rfn${k + 1}"><sup>${k + 1}</sup> ${H(t)}</p>`).join("")}</div>` : "");
+}
+function showReport(){
+  const box = document.getElementById("report"), L = LANG;
+  if (!REPORT_HTML[L]) { MEDIA = []; FOOTNOTES = []; REPORT_IMG = reportCharts(L); REPORT_HTML[L] = docxHtml(reportXml(L)); }
+  box.innerHTML = `<div class="rbar"><span>${T1("Monthly report, as in the Word file", "Báo cáo tháng, như file Word")}</span><button class="btn word" id="btn-word2">${T1("Download Word", "Tải file Word")}</button></div><div class="rdoc">${REPORT_HTML[L]}</div>`;
+  document.getElementById("btn-word2").onclick = saveWord;
+}
+function setView(v){ VIEW = v; document.body.classList.toggle("rview", v === "report");
+  document.querySelectorAll("[data-view]").forEach(b => { b.classList.toggle("sel", b.dataset.view === v); b.setAttribute("aria-pressed", b.dataset.view === v); });
+  if (v === "report") showReport(); window.scrollTo(0, 0); }
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
 // used by the build pipeline (Playwright) to write the reports next to the workbook
 window.__makeReport = L => { const u = new Uint8Array(makeDocx(L)); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
