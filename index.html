@@ -998,8 +998,9 @@ function reportXml(L){
   const sigR = [center(S("DIRECTOR", "GIÁM ĐỐC"), {b: true, sz: 26})];
   b += wtable([[cell(sigL, 4677, {border: false}), cell(sigR, 4677, {border: false})]], [4677, 4677], {border: false});
   // ---- appendix: one chart per revenue source (BY_SOURCE sheet of the tool)
-  // total domestic revenue, every source (with the non-state sector), then the memo totals: the same list as section 5 of the dashboard
-  const sm = smList().map((r, i) => ({r: i ? r : Object.assign({}, r, {lines: ""}), img: REPORT_IMG["c-sm" + i]})).filter(x => x.img);
+  // total domestic revenue, every source (with the non-state sector), then the memo totals: the list of section 5 of the dashboard,
+  // less total SOEs (its chart is on the dashboard only)
+  const sm = smList().map((r, i) => ({r: i ? r : Object.assign({}, r, {lines: ""}), img: REPORT_IMG["c-sm" + i]})).filter(x => x.img && x.r.code !== "TSOE");
   if (sm.length){
     b += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     b += center(S("APPENDIX", "PHỤ LỤC"), {b: true, sz: 26});
