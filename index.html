@@ -16,7 +16,7 @@
   main{padding:14px 24px;max-width:1500px;margin:auto}
   .drop{border:3px dashed var(--blue);border-radius:10px;background:#fff;padding:50px;text-align:center;margin:40px auto;max-width:760px}
   .drop h2{color:var(--navy)} .drop p{color:var(--muted)}
-  .cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+  .cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:start}
   .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:10px}
   .kpi{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12);padding:8px 10px;text-align:center}
   .kpi .l{font-size:12px;font-weight:bold;color:#4B5563}.kpi .v{font-size:28px;font-weight:bold;line-height:1.25}.kpi .s{font-size:11.5px;color:#4B5563}
@@ -28,8 +28,8 @@
   .card .big{font-size:34px;font-weight:bold;text-align:center;line-height:1.1;padding:10px 8px 4px}.card .big small{font-size:18px;color:#4B5563}
   .chip{align-self:center;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:bold;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
   .card .viz{padding:8px 12px 0;height:52px}.card .viz svg{width:100%;height:46px;display:block}
-  .card .one{padding:4px 12px 6px;font-size:13px;text-align:center;color:#1F2933;min-height:36px}
-  .card details{border-top:1px solid #E5E7EB;padding:4px 12px 6px;margin-top:auto;font-size:12.5px}
+  .card .one{padding:4px 12px 6px;font-size:13px;line-height:1.35;text-align:center;color:#1F2933;height:46px;box-sizing:border-box;overflow:hidden}
+  .card details{border-top:1px solid #E5E7EB;padding:4px 12px 6px;font-size:12.5px}
   .card details summary{cursor:pointer;color:var(--navy);font-weight:bold;font-size:12px}
   .card details .fq{font-style:italic;color:#4B5563;margin:4px 0}.card details ul{padding:2px 0 4px}
   .chips{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;height:46px}
@@ -387,7 +387,7 @@ function render(){
   // kept short so the five answers and this chart fit on one laptop screen (about 730 px under the header)
   h += `<h2 class="sec" style="margin-top:14px">${T("2026 at a glance", "Năm 2026: tổng quan")}</h2>` +
     panel("c-top", "2026 domestic revenue, cumulative: target, collected to T" + a + " and estimate for the remaining months (bn VND)", "Thu nội địa 2026, lũy kế: dự toán, số đã thu đến T" + a + " và ước các tháng còn lại (tỷ đồng)", 225,
-      T1("Navy: collected so far. Dashed blue: estimate for the remaining months, following the 2025 monthly profile, to the full-year estimate (shaded: range). Dashed red: 2026 target. Dotted orange: 2026 target, phased monthly on the 2025 profile. Grey: 2025 cumulative.", "Xanh đậm: số đã thu. Nét đứt xanh: ước các tháng còn lại theo diễn biến thu năm 2025, đến ước cả năm (vùng tô: khoảng tin cậy). Nét đứt đỏ: dự toán 2026. Chấm cam: dự toán 2026 phân bổ theo tháng theo diễn biến 2025. Xám: lũy kế 2025."));
+      T1("Solid line: collected so far. Dashed blue: estimate for the remaining months, following the 2025 monthly profile, to the full-year estimate (shaded: range). Dashed red: 2026 target.", "Đường liền: số đã thu. Nét đứt xanh: ước các tháng còn lại theo diễn biến thu năm 2025, đến ước cả năm (vùng tô: khoảng tin cậy). Nét đứt đỏ: dự toán 2026."));
   h += SEC("1. At a glance: sources over / under target, and monthly collection vs 2025", "1. Tóm tắt: nguồn thu vượt / dưới dự toán và thu hàng tháng so với năm 2025") + `<div class="grid2">
     ${panel("c-ou", "Revenue sources over / under target: full-year estimate minus 2026 target (bn VND)", "Nguồn thu vượt / dưới dự toán: ước cả năm trừ dự toán 2026 (tỷ đồng)", 360)}
     ${panel("c-mon", "Monthly collection: 2026 vs 2025 and the 2026 target, monthly phased (bn VND)", "Thu hàng tháng: năm 2026, năm 2025 và dự toán 2026 phân bổ theo tháng (tỷ đồng)", 360)}</div>`;
@@ -463,9 +463,7 @@ function drawCharts(){
     {label: T("Range low", "Cận dưới"), data: projPath("lo"), borderColor: "rgba(0,113,188,.25)", borderWidth: 1, pointRadius: 0, fill: false},
     {label: T("Range", "Khoảng tin cậy"), data: projPath("hi"), borderColor: "rgba(0,113,188,.25)", backgroundColor: "rgba(0,113,188,.12)", borderWidth: 1, pointRadius: 0, fill: "-1"},
     {label: T("Estimate for the remaining months → full year", "Ước các tháng còn lại → cả năm") + ": " + fmt(tot.est), data: projPath("est"), borderColor: C.blue, backgroundColor: C.blue, borderDash: [6, 4], borderWidth: 3, pointRadius: 4,
-      lbl: (v, i) => i === 11 && a < 12 ? fmt(v) : "", lblUp: true},
-    {label: T("2026 target, phased monthly", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", true), borderColor: C.orange, borderDash: [3, 3], borderWidth: 2, pointRadius: 0},
-    {label: T("2025 cumulative", "Lũy kế 2025"), data: ser("TOTAL", "c25"), borderColor: C.grey, borderWidth: 2, pointRadius: 0}]},
+      lbl: (v, i) => i === 11 && a < 12 ? fmt(v) : "", lblUp: true}]},
     options: {layout: {padding: {top: 18, right: 34}}, scales: {y: Object.assign({beginAtZero: true}, yfmt)}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 2}}}}});
   const byDev = srcs.slice().sort((x, y) => (y.dev_bn || 0) - (x.dev_bn || 0));
   chart("c-ou", {type: "bar", data: {labels: byDev.map(r => short(r) + "  " + sgn(r.vs_target, 0)), datasets: [{label: "", data: byDev.map(r => r.dev_bn),
