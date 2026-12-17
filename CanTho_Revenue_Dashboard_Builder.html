@@ -49,6 +49,12 @@
   .chartbox{position:relative;height:320px}
   .sm[data-src]{cursor:pointer;transition:box-shadow .15s}.sm[data-src]:hover{box-shadow:0 0 0 2px #9DC3E6}.sm[data-src]:focus-visible{outline:2px solid var(--navy)}
   .sm.picked{grid-column:span 2;grid-row:span 2;box-shadow:0 0 0 3px var(--navy)}.sm.picked .chartbox{height:340px}.sm.picked h4{font-size:15px}
+  .srclink{cursor:pointer}.card .one .srclink{color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}.mini.srclink:hover{filter:brightness(1.15)}
+  .tgl{display:flex;gap:4px;margin:-4px 0 10px}.tgl .btn{padding:3px 11px;font-size:12px;background:#fff;color:var(--navy);border:1px solid #C9D3E0}.tgl .btn.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+  #srcmodal{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+  #srcmodal .mbox{background:#fff;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(820px,100%);max-height:100%;overflow:auto;padding:14px 18px 12px;position:relative}
+  #srcmodal h4{margin:0 30px 2px 0;font-size:16px;color:var(--navy)}#srcmodal .sv{font-size:12.5px;color:#404040;margin-bottom:6px}
+  #srcmodal .mclose{position:absolute;top:8px;right:10px;padding:0 9px;font-size:20px;line-height:26px;background:#fff;color:#333;border:1px solid #ccc}
   .pickinfo{margin-top:8px;font-size:12.5px;color:#374151;background:#F3F6FA;border-radius:6px;padding:7px 10px}.pickinfo .reset{margin-left:8px;padding:2px 10px;font-size:12px}
   .sm{padding:8px 10px} .sm h4{margin:0;font-size:12.5px;color:var(--navy)} .sm .sv{font-size:11.5px;color:#404040;margin:2px 0 4px}
   .sm .chartbox{height:150px}
@@ -156,7 +162,9 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
 "use strict";
 const PAGE_SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 let LANG = "en", DATA = null, CHARTS = [];
-let SEL = null;   // revenue source picked by a click in section 4 or 5 (highlighted, with its values shown); null = default view
+let SEL = null;   // revenue source picked by a click in sections 1, 3, 4 or 5 (highlighted, with its values shown); null = default view
+let HL = null;    // {id, ds}: one series of one chart picked by a click (the others fade, its values shown); null = default view
+let GRP4 = false, GRP5 = false;   // sections 4 and 5: show the discretionary / private / other groups instead of the sources
 const C = {navy:"#002244",blue:"#0071BC",orange:"#E07B39",grey:"#A6A6A6",green:"#2E8B57",red:"#C0392B",amber:"#E6A100",disc:"#C55A11",priv:"#1F4E79",oth:"#A6A6A6"};
 // one colour per revenue source, DOF report order (same as the Excel chart)
 const GROUP_SHADES = {DISC: ["#7F3B08","#B35806","#C55A11","#E08214","#F1A340","#FDB863","#FEE0B6"], PRIV: ["#08306B","#1F4E79","#2E75B6","#6BAED6","#BDD7EE"], OTH: ["#595959","#BFBFBF"]};
@@ -222,7 +230,7 @@ function loadFile(file){
 const row = code => DATA.summary.find(r => r.code === code) || (DATA.memo || []).find(r => r.code === code);
 // memo lines (italic, never added to a total): the non-state sector (line 3), placed just above its first source (VAT, 3.1);
 // totals by tax, total discretionary and total private sector, placed just above the total
-const MEMO_LBL = {DISC: ["Total discretionary", "Tổng nguồn thu chủ động"], PRIV: ["Total private sector", "Tổng thu khu vực tư nhân"]};
+const MEMO_LBL = {DISC: ["Total discretionary", "Tổng nguồn thu chủ động"], PRIV: ["Total private sector", "Tổng thu khu vực tư nhân"], OTH: ["Total other", "Tổng nguồn khác"]};
 const asMemo = r => { if (!r) return null; const x = Object.assign({}, r, {memo: true}), n = MEMO_LBL[r.code];
   if (n) Object.assign(x, {en: n[0], vi: n[1], short_en: n[0], short_vi: n[1], label_en: n[0], label_vi: n[1]}); return x; };
 const nssRow = () => asMemo((DATA.memo || []).find(r => r.code === "NSS"));
@@ -233,6 +241,8 @@ function withNss(list){
 }
 // section 5 and the Word appendix: the total, every source (with the non-state sector), then the memo totals
 const smList = () => [row("TOTAL")].concat(withNss(sources()), memoTail());
+// on the dashboard, section 5 can instead show the total and the three groups (toggle above it)
+const smView = () => GRP5 ? [row("TOTAL")].concat(["DISC", "PRIV", "OTH"].map(c => asMemo(row(c)))) : smList();
 const sources = () => DATA.summary.filter(r => !["DISC", "PRIV", "OTH", "TOTAL"].includes(r.code));
 const ser = (code, s) => DATA.monthly.map(m => num(m[code + "." + s]));
 const asof = () => Number(DATA.meta.asof);
@@ -255,8 +265,22 @@ const phased = (code, cum) => { const t = row(code).target, s = ser(code, "s25")
 function flagCls(f){ return f === "▲" ? "f-over" : f === "▼" ? "f-under" : "f-ok"; }
 function flagTxt(f){ return f === "▲" ? "▲ " + T("Over", "Vượt") : f === "▼" ? "▼ " + T("Under", "Hụt") : f === "●" ? "● " + T("On track", "Đạt") : "–"; }
 const valueLabels = {id: "valueLabels", afterDatasetsDraw(ch){ const ctx = ch.ctx; ctx.save(); ctx.font = "bold 11px Arial";
+  const ends = [], boxes = [], A = ch.chartArea;
+  const free = (x, y, w, h) => !boxes.some(b => x < b[0] + b[2] && x + w > b[0] && y < b[1] + b[3] && y + h > b[1]);
   ch.data.datasets.forEach((ds, di) => { if (!ds.lbl) return; const meta = ch.getDatasetMeta(di); if (meta.hidden) return;
     meta.data.forEach((el, i) => { const v = ds.data[i]; if (v == null) return; const t = ds.lbl(v, i); if (!t) return;
+      if (ds.lblEnd){ ends.push({t, y: el.y, x: el.x, c: ds.lblCol || ds.borderColor}); return; }
+      if (ds.lblHl || (ds.lblUp && ds.lblAvoid)){   // above the point or bar, never over another label: lifted, else left out
+        ctx.font = "bold 11px Arial"; const w = ctx.measureText(t).width + 4, h = 13, neg = (ds.lblHl && v < 0 && el.base != null && !ch.options.indexAxis);
+        let y = neg ? el.y + 4 : el.y - 6 - h;
+        if (ch.options.indexAxis === "y"){ const x0 = v >= 0 ? el.x + 4 : el.x - 4 - w; if (free(x0, el.y - h / 2, w, h)) { boxes.push([x0, el.y - h / 2, w, h]);
+            ctx.fillStyle = "#111"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(t, x0 + 2, el.y); } return; }
+        y = Math.max(A.top - 14, y);
+        let k = 0; while (!free(el.x - w / 2, y, w, h) && k < 3) { y -= h; k++; }
+        if (!free(el.x - w / 2, y, w, h)) return;
+        boxes.push([el.x - w / 2, y, w, h]);
+        ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.strokeText(t, el.x, y + 1);
+        ctx.fillStyle = ds.lblHl ? "#111" : ds.borderColor; ctx.fillText(t, el.x, y + 1); return; }
       if (ds.lblDown){ ctx.fillStyle = ds.borderColor; ctx.font = "bold 13px Arial"; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(t, el.x + 6, el.y + 6); ctx.font = "bold 11px Arial"; }
       else if (ds.lblUp){ ctx.fillStyle = ds.borderColor; ctx.font = "bold 13px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(t, el.x, el.y - 8); ctx.font = "bold 11px Arial"; }
       else if (ds.lblSel){ ctx.textAlign = "center"; ctx.textBaseline = "middle"; const p = el.getCenterPoint(), hgt = Math.abs(el.height || 0);
@@ -271,6 +295,13 @@ const valueLabels = {id: "valueLabels", afterDatasetsDraw(ch){ const ctx = ch.ct
         ctx.font = "bold 11px Arial"; }
       else if (ds.lblIn){ ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; const p = el.getCenterPoint(); if (Math.abs(el.height || 99) > 12) ctx.fillText(t, p.x, p.y); }
       else { ctx.fillStyle = "#262626"; ctx.textBaseline = "middle"; ctx.textAlign = v >= 0 ? "left" : "right"; ctx.fillText(t, el.x + (v >= 0 ? 4 : -4), el.y); } }); });
+  if (ends.length){   // values at the end of the lines: spread apart so that none covers another, kept inside the chart
+    ends.sort((a, b) => a.y - b.y); const g = 13;
+    for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + g);
+    const over = ends[ends.length - 1].y - (A.bottom - 6); if (over > 0) ends.forEach(e => e.y -= over);
+    const under = (A.top - 4) - ends[0].y; if (under > 0) ends.forEach(e => e.y += under);
+    ctx.font = "bold 11px Arial"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ends.forEach(e => { ctx.fillStyle = e.c; ctx.fillText(e.t, e.x + 6, e.y); }); }
   ctx.restore(); }};
 let SINK = null;   // when set, chart() stores the config instead of drawing (used for the Word report)
 function chart(id, cfg){
@@ -278,8 +309,44 @@ function chart(id, cfg){
   cfg.options.plugins = Object.assign({legend: {position: "bottom", labels: {boxWidth: 12, font: {size: 11}}}}, cfg.options.plugins || {});
   cfg.plugins = (cfg.plugins || []).concat([valueLabels]);
   if (SINK) { SINK[id] = cfg; return; }
-  const el = document.getElementById(id); if (!el) return;
-  CHARTS.push(new Chart(el, cfg)); }
+  // any other chart: a click on a series (or its legend item) highlights it and shows its values; a click on blank space, the default view
+  if (!cfg.noClick && !cfg.options.onClick){
+    if (HL && HL.id === id) applyHL(cfg);
+    cfg.options.onClick = (e, els, ch) => { const di = hlHit(e, ch), lb = di == null ? null : ch.data.datasets[di].label; setTimeout(() => di == null ? resetAll() : setHL(id, lb)); };
+    cfg.options.onHover = (e, els, ch) => { e.native.target.style.cursor = hlHit(e, ch) != null ? "pointer" : "default"; };
+    const lg = cfg.options.plugins.legend;
+    if (lg && lg.display !== false) cfg.options.plugins.legend = Object.assign({}, lg, {onClick: (e, item, l) => { const d = l.chart.data.datasets[item.datasetIndex];
+      if (d && !d.nohl) setTimeout(() => setHL(id, d.label)); }, onHover: e => { e.native.target.style.cursor = "pointer"; }, onLeave: e => { e.native.target.style.cursor = "default"; }});
+  }
+  const el = document.getElementById(id); if (!el) return null;
+  const c = new Chart(el, cfg); if (!cfg.noKeep) CHARTS.push(c); return c; }
+// colour with transparency, for the series that fade when another is picked
+const fadeC = c => { if (Array.isArray(c)) return c.map(fadeC); if (typeof c !== "string") return c;
+  if (c[0] === "#" && c.length === 7) return `rgba(${parseInt(c.slice(1, 3), 16)},${parseInt(c.slice(3, 5), 16)},${parseInt(c.slice(5, 7), 16)},0.16)`;
+  const m = c.match(/^rgba?\(([^)]*)\)$/); if (m){ const p = m[1].split(","); return `rgba(${p[0]},${p[1]},${p[2]},${Math.min(0.08, Number(p[3] || 1) * 0.4)})`; } return c; };
+function applyHL(cfg){
+  const dss = cfg.data.datasets, k = dss.findIndex(d => d.label === HL.ds); if (k < 0) return;
+  dss.forEach((d, i) => {
+    if (i === k) Object.assign(d, {lbl: d.hlFmt || (v => fmt(v)), lblHl: true, lblUp: false, lblDown: false, lblIn: false, lblEnd: false,
+      borderWidth: Math.max(d.borderWidth || 0, d.type === "bar" || cfg.type === "bar" ? 0 : 3.5), pointRadius: d.type === "bar" || cfg.type === "bar" ? d.pointRadius : Math.max(d.pointRadius || 0, 3)});
+    else Object.assign(d, {borderColor: fadeC(d.borderColor || "#999"), backgroundColor: fadeC(d.backgroundColor), lbl: null});
+  });
+  const pd = (cfg.options.layout || {}).padding; cfg.options.layout = Object.assign({}, cfg.options.layout,
+    {padding: Object.assign({top: 22, right: 14}, typeof pd === "object" ? pd : {}, {top: Math.max(22, (pd && pd.top) || 0)})});
+}
+// the series under the pointer: a bar it is on, else the nearest point or line within 22 px
+function hlHit(e, ch){
+  const pos = Chart.helpers.getRelativePosition(e, ch), A = ch.chartArea;
+  if (pos.x < A.left - 4 || pos.x > A.right + 4 || pos.y < A.top - 8 || pos.y > A.bottom + 4) return null;
+  let best = null, bd = 1e9;
+  ch.data.datasets.forEach((d, di) => { if (d.nohl) return; const m = ch.getDatasetMeta(di); if (m.hidden) return;
+    const pts = m.data.filter((el, i) => d.data[i] != null);
+    if (m.type === "bar"){ pts.forEach(el => { if (el.inRange(pos.x, pos.y)) { bd = 0; best = di; } }); return; }
+    pts.forEach((el, i) => { const dd = Math.hypot(el.x - pos.x, el.y - pos.y); if (dd < bd) { bd = dd; best = di; }
+      const nx = pts[i + 1]; if (nx){ const vx = nx.x - el.x, vy = nx.y - el.y, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((pos.x - el.x) * vx + (pos.y - el.y) * vy) / L2));
+        const ds = Math.hypot(el.x + t * vx - pos.x, el.y + t * vy - pos.y); if (ds < bd) { bd = ds; best = di; } } }); });
+  return bd <= 22 ? best : null;
+}
 const H3 = (en, vi) => `<h3>${Y(LANG === "vi" ? vi : en)}</h3>`;
 const panel = (id, en, vi, h, note) => `<div class="panel">${H3(en, vi)}<div class="chartbox" style="height:${h || 320}px"><canvas id="${id}" role="img" aria-label="${Y(LANG === "vi" ? vi : en)}"></canvas></div>${note ? `<div class="note">${note}</div>` : ""}</div>`;
 // where each year's data comes from: 2025 = City Tax Department, 2026 on = DOF (T9–T10 2026 from the October update)
@@ -418,7 +485,7 @@ function render(){
     <text x="${svgW / 2}" y="42" font-size="10" fill="#1F2933" text-anchor="middle">${svgT("| 2025 split", "| tỷ lệ 2025")}</text>
     <text x="${svgW - 6}" y="42" font-size="10" fill="${C.priv}" font-weight="bold" text-anchor="end">${svgT("private", "tư nhân")}</text></svg>`;
   // Q5: the sources below target as red chips
-  const vizQ5 = `<div class="chips q5">${under.slice(0, 3).map((r, i) => { const c = `<span class="mini bad">▼ ${shortC(r)} ${sbn(r.dev_bn)} (${sgn(r.vs_target, 0)})</span>`;
+  const vizQ5 = `<div class="chips q5">${under.slice(0, 3).map((r, i) => { const c = `<span class="mini bad srclink" data-src="${r.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">▼ ${shortC(r)} ${sbn(r.dev_bn)} (${sgn(r.vs_target, 0)})</span>`;
       // a fourth source and more: "+N" next to the third, so the three lines stay
       return i === 2 && under.length > 3 ? `<div class="ln">${c}<span class="mini bad" title="${under.slice(3).map(shortC).join(", ")}">+${under.length - 3}</span></div>` : c; }).join("")}${!under.length ? `<span class="mini good">${T1("none below target", "không có nguồn hụt")}</span>` : ""}</div>`;
   const mDev = tot.m26_last / mTgt - 1;
@@ -455,7 +522,7 @@ function render(){
        <li>${T1(`Other sources: ${pct(O.share_ytd26, 0)} of revenue (2025: ${pct(O.share_ytd25, 0)})`, `Nguồn khác: ${pct(O.share_ytd26, 0)} số thu (2025: ${pct(O.share_ytd25, 0)})`)}</li>`) +
     card("Q5", ["Which revenue sources need attention?", "Nguồn thu nào cần lưu ý?", "Watch list", "Cần theo dõi"],
       String(under.length), A4c === WATCH ? "#B07A00" : A4c, chip(T(under.length === 1 ? "source below target" : "sources below target", "nguồn dưới dự toán"), A4c), vizQ5,
-      best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `${shortC(best)} <b>${sbn(best.dev_bn)}</b> (${sgn(best.vs_target, 0)})` : "",
+      best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `<span class="srclink" data-src="${best.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">${shortC(best)}</span> <b>${sbn(best.dev_bn)}</b> (${sgn(best.vs_target, 0)})` : "",
       `<li class="neg">▼ ${T1("Below target", "Dưới dự toán")}: <span style="color:#1F2937">${under.slice(0, 3).map(item).join(" · ") || "–"}</span></li>
        <li class="pos">▲ ${T1("Most above target", "Vượt nhiều nhất")}: <span style="color:#1F2937">${over.slice(0, 3).map(item).join(" · ") || "–"}</span></li>
        <li>${T1(`Rule: full-year estimate vs target beyond ±${pct(m.flag_thr, 0)}`, `Quy tắc: ước cả năm lệch dự toán quá ±${pct(m.flag_thr, 0)}`)}</li>`) +
@@ -477,15 +544,16 @@ function render(){
     `<div class="pickinfo" id="pick3">${pickInfo(3)}</div>`;
   // VAT, excise and CIT lines 3.1–3.3 are the non-state sector's only (SOE and FIE taxes are in their own lines)
   const mem = g => srcs.filter(r => r.group === g).map(r => short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "")).join(", ");
-  h += SEC("4. Revenue mix by source: discretionary, private sector and other", "4. Cơ cấu thu theo nguồn: nguồn chủ động, khu vực tư nhân và khác") + `<div class="grid2">
-    ${panel("c-mixa", "Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)", 380)}
-    ${panel("c-mixm", "Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng", 380)}</div>
+  h += SEC("4. Revenue mix by source: discretionary, private sector and other", "4. Cơ cấu thu theo nguồn: nguồn chủ động, khu vực tư nhân và khác") + `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}"><button class="btn${GRP4 ? "" : " sel"}" data-tgl="4" data-v="0" aria-pressed="${!GRP4}">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${GRP4 ? " sel" : ""}" data-tgl="4" data-v="1" aria-pressed="${GRP4}">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div><div class="grid2">
+    ${GRP4 ? panel("c-mixa", "Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)", 380) : panel("c-mixa", "Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)", 380)}
+    ${GRP4 ? panel("c-mixm", "Cumulative 2026 collection of discretionary (orange), private-sector (blue) and other (grey) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 của nguồn chủ động (cam), khu vực tư nhân (xanh) và khác (xám), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng", 380) : panel("c-mixm", "Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng", 380)}</div>
     <div class="members"><div style="background:${C.disc}"><b>${T("Discretionary", "Chủ động")}</b>: ${mem("DISC")}</div>
     <div style="background:${C.priv}"><b>${T("Private sector", "Khu vực tư nhân")}</b>: ${mem("PRIV")}</div>
     <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div></div><div class="pickinfo" id="pick4">${pickInfo(4)}</div>`;
   h += SEC("5. Each revenue source: 2026 cumulative vs target path and 2025", "5. Từng nguồn thu: lũy kế 2026 so với lộ trình dự toán và năm 2025") +
+    `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}"><button class="btn${GRP5 ? "" : " sel"}" data-tgl="5" data-v="0" aria-pressed="${!GRP5}">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${GRP5 ? " sel" : ""}" data-tgl="5" data-v="1" aria-pressed="${GRP5}">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div>` +
     `<div class="note" style="font-size:11.5px;color:#6B7280;margin:-4px 0 8px">${T1(`Navy = 2026 cumulative · orange dashed = 2026 target path · grey = 2025 cumulative · blue dashed = estimate for T${Math.min(12, a + 1)}–T12, with the ${pct(m.conf, 0)} range shaded`, `Xanh đậm = lũy kế 2026 · cam nét đứt = lộ trình dự toán 2026 · xám = lũy kế 2025 · xanh nét đứt = ước T${Math.min(12, a + 1)}–T12, vùng tô: khoảng tin cậy ${pct(m.conf, 0)}`)}</div><div class="grid5">` +
-    smList().map((r, i) => `<div class="panel sm${r.memo ? " memo" : ""}${SEL === r.code ? " picked" : ""}" data-src="${r.code}" tabindex="0" role="button" aria-pressed="${SEL === r.code}" title="${T1("Click to highlight this source and show its values; click again for the default view", "Bấm để làm nổi bật nguồn thu này và hiện số liệu; bấm lần nữa để trở lại")}"><h4>${short(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${r.flag || ""}</span></div><div class="chartbox"><canvas id="c-sm${i}" role="img" aria-label="${full(r)}: ${T1("monthly collection 2026 vs 2025 and estimate", "thu hàng tháng 2026 so với 2025 và ước")}"></canvas></div></div>`).join("") + `</div>`;
+    smView().map((r, i) => `<div class="panel sm${r.memo ? " memo" : ""}${SEL === r.code ? " picked" : ""}" data-src="${r.code}" tabindex="0" role="button" aria-pressed="${SEL === r.code}" title="${T1("Click to highlight this source and show its values; click again for the default view", "Bấm để làm nổi bật nguồn thu này và hiện số liệu; bấm lần nữa để trở lại")}"><h4>${short(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${r.flag || ""}</span></div><div class="chartbox"><canvas id="c-sm${i}" role="img" aria-label="${full(r)}: ${T1("monthly collection 2026 vs 2025 and estimate", "thu hàng tháng 2026 so với 2025 và ước")}"></canvas></div></div>`).join("") + `</div>`;
   h += SEC("6. Revenue sources: collection, estimate and flags", "6. Các nguồn thu: số thu, ước cả năm và cảnh báo") + `<div class="panel" style="overflow-x:auto" id="tbl">${table()}</div>`;
   main.innerHTML = h;
   fitHeads(); syncDetails(); fitTop(); wirePick();
@@ -545,8 +613,10 @@ function projPath(key, code){
   return MEN.map((_, i) => i + 1 < a ? null : (1 - sA) > 1e-9 ? cA + (E - cA) * ((s[i] - sA) / (1 - sA)) : (i + 1 === 12 ? E : cA));
 }
 /* ---------- click a source in section 4 or 5: highlight it and show its values; click it again for the default view ---------- */
-function pick(code){
-  SEL = code && SEL !== code ? code : null;
+function setHL(id, ds){ HL = HL && HL.id === id && HL.ds === ds ? null : {id, ds}; SEL = null; redraw(); }
+function resetAll(){ if (!SEL && !HL) return; SEL = null; HL = null; redraw(); }
+function pick(code){ SEL = code && SEL !== code ? code : null; HL = null; redraw(); }
+function redraw(){
   const y = window.scrollY;
   CHARTS.forEach(c => c.destroy()); CHARTS = [];
   document.querySelectorAll(".sm[data-src]").forEach(p => { const on = p.dataset.src === SEL; p.classList.toggle("picked", on); p.setAttribute("aria-pressed", on); });
@@ -557,27 +627,70 @@ function wirePick(){
   document.querySelectorAll(".sm[data-src]").forEach(p => {
     p.onclick = () => pick(p.dataset.src);
     p.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(p.dataset.src); } }; });
-  document.querySelectorAll(".pickinfo").forEach(pi => pi.onclick = e => { if (e.target.closest(".reset")) pick(null); });
+  document.querySelectorAll(".pickinfo").forEach(pi => pi.onclick = e => { if (e.target.closest(".reset")) resetAll(); });
+  document.querySelectorAll(".srclink").forEach(el => { el.onclick = e => { e.stopPropagation(); e.preventDefault(); showSrc(el.dataset.src); };
+    el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showSrc(el.dataset.src); } }; });
+  document.querySelectorAll(".tgl button").forEach(b => b.onclick = () => {
+    const v = b.dataset.v === "1"; if (b.dataset.tgl === "4") GRP4 = v; else GRP5 = v;
+    SEL = null; HL = null; const y = window.scrollY; render(); window.scrollTo(0, y); });
 }
+// a click anywhere else on the page (not on a chart, a picked chart, a toggle or a button): back to the default view
+document.addEventListener("click", e => {
+  if (!SEL && !HL) return;
+  if (e.target.closest("canvas, .sm[data-src], .pickinfo, .tgl, #srcmodal, .srclink, button, summary, th, a, input")) return;
+  resetAll();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (MODAL) closeSrc(); else resetAll(); } });
+// the Q5 answer: a click on a source opens its chart (as in section 5) in a window over the page
+let MODAL = null;
+function showSrc(code){
+  const r0 = row(code); if (!r0) return; closeSrc();
+  const r = r0, box = document.createElement("div"); box.id = "srcmodal";
+  box.innerHTML = `<div class="mbox" role="dialog" aria-modal="true" aria-label="${full(r)}"><button class="btn mclose" aria-label="${T1("Close", "Đóng")}">×</button>
+    <h4>${label(r)}</h4><div class="sv">${T1("Estimate", "Ước")} ${fmt(r.est)} ${T1("vs target", "/ dự toán")} ${fmt(r.target)} (<span class="${r.vs_target < 0 ? "neg" : "pos"}">${sgn(r.vs_target, 0)}</span>) <span class="flag ${flagCls(r.flag)}">${flagTxt(r.flag)}</span>
+    · ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.pct_target)} ${T1("of target", "dự toán")}) · ${sgn(r.yoy)} ${T1(`on the same months of ${YC}`, `so cùng kỳ ${YC}`)}</div>
+    <div class="chartbox" style="height:380px"><canvas id="c-modal" role="img" aria-label="${full(r)}"></canvas></div>
+    <div class="note" style="font-size:11.5px;color:#6B7280;margin-top:4px">${T1("Shaded: range of the estimate. Press Esc or click outside to close.", "Vùng tô: khoảng tin cậy của ước. Bấm Esc hoặc bấm ra ngoài để đóng.")}</div></div>`;
+  document.body.appendChild(box);
+  box.onclick = e => { if (e.target === box || e.target.closest(".mclose")) closeSrc(); };
+  const cfg = smCfg(r, true); cfg.noClick = true; cfg.noKeep = true;
+  MODAL = chart("c-modal", cfg); box.querySelector(".mclose").focus();
+}
+function closeSrc(){ if (MODAL) { MODAL.destroy(); MODAL = null; } const b = document.getElementById("srcmodal"); if (b) b.remove(); }
 function pickInfo(sec){
   const r = SEL && row(SEL);
   if (sec === 3 && r && sources().some(x => x.code === SEL)){   // section 3: the picked source's monthly collection
     const m26 = gate(ser(SEL, "m26")), last = asof();
     return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} ${T1(`in T1–T${last}`, `trong T1–T${last}`)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1("month", "tháng")} T${last}: ${fmt(m26[last - 1])} (${sgn(r.m_yoy)} ${T1("on the same month of", "so cùng tháng")} ${YC}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
   }
-  if (!r || !sources().some(x => x.code === SEL)) return T1("Click a source in the charts or the legend to highlight it and show its values; click it again for the default view.",
+  if (!r || !(sources().some(x => x.code === SEL) || (GRP4 && ["DISC", "PRIV", "OTH"].includes(SEL)))) return T1("Click a source in the charts or the legend to highlight it and show its values; click it again for the default view.",
     "Bấm vào một nguồn thu trên biểu đồ hoặc chú giải để làm nổi bật và hiện số liệu; bấm lần nữa để trở lại.");
   return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1(`${YC} collection`, `thực hiện ${YC}`)} ${fmt(r.actual25)} · ${T1("2026 target", "dự toán 2026")} ${fmt(r.target)} · ${T1("estimate", "ước cả năm")} ${fmt(r.est)} (${pct(r.share_est)}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
 }
 // a stacked chart in section 4: clicking a bar segment or a legend item picks that source
 const hitCode = (e, ch) => { const el = ch.getElementsAtEventForMode(e, "point", {intersect: true}, false).filter(x => ch.data.datasets[x.datasetIndex].code)[0];
   return el ? ch.data.datasets[el.datasetIndex].code : null; };
-const pickOpts = () => ({onClick: (e, els, ch) => { const c = hitCode(e, ch); if (c) setTimeout(() => pick(c)); },
+const pickOpts = () => ({onClick: (e, els, ch) => { const c = hitCode(e, ch); setTimeout(() => c ? pick(c) : resetAll()); },
   onHover: (e, els, ch) => { e.native.target.style.cursor = hitCode(e, ch) ? "pointer" : "default"; }});
 const pickLegend = (base) => Object.assign({}, base, {onClick: (e, item, lg) => { const c = lg.chart.data.datasets[item.datasetIndex].code; if (c) setTimeout(() => pick(c)); },
   onHover: e => { e.native.target.style.cursor = "pointer"; }, onLeave: e => { e.native.target.style.cursor = "default"; }});
 const fade = hex => { const h = String(hex).replace("#", ""); if (h.length !== 6) return hex;
   return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},0.18)`; };
+// one chart of section 5 (also the Q5 window): pk = picked, larger, with its values
+function smCfg(r, pk){
+  const lab = months(), end = (v, k) => k === 11 ? fmt(v) : "";
+  return {type: "line", data: {labels: lab.map(x => x.split(" ")[0]), datasets: [
+    {label: T("2026 cumulative", "Lũy kế 2026"), data: gate(ser(r.code, "c26")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 2.5, pointRadius: pk ? 3 : 2,
+      lbl: pk ? v => fmt(v) : null, lblUp: true, lblAvoid: true},
+    {label: T("2026 target path", "Lộ trình dự toán 2026"), data: phased(r.code, true), borderColor: C.orange, borderDash: [5, 3], pointRadius: 0, borderWidth: 1.5,
+      lbl: pk ? end : null, lblEnd: true, lblCol: "#C0601F"},
+    {label: T("2025 cumulative", "Lũy kế 2025"), data: ser(r.code, "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 1.5, lbl: pk ? end : null, lblEnd: true, lblCol: "#6B7280"},
+    {nohl: true, label: T("Range low", "Cận dưới"), data: projPath("lo", r.code), borderColor: "rgba(0,113,188,.3)", borderWidth: 1, pointRadius: 0, fill: false},
+    {nohl: true, label: T("Range high", "Cận trên"), data: projPath("hi", r.code), borderColor: "rgba(0,113,188,.3)", backgroundColor: "rgba(0,113,188,.15)", borderWidth: 1, pointRadius: 0, fill: "-1"},
+    {label: T("Estimate", "Ước"), data: projPath("est", r.code), borderColor: C.blue, borderDash: [4, 3], borderWidth: 2, pointRadius: 0, lbl: pk ? end : null, lblEnd: true}]},
+    options: {layout: {padding: pk ? {top: 18, right: 52} : 0}, plugins: {legend: pk ? {display: true, position: "bottom", labels: {boxWidth: 12, font: {size: 10.5}, filter: x => ![3, 4].includes(x.datasetIndex)}} : {display: false}},
+      scales: {x: {ticks: {font: {size: pk ? 11 : 9}, maxRotation: 0, autoSkip: true}}, y: {ticks: {font: {size: pk ? 11 : 9}, callback: v => fmt(v)}}}}};
+}
 function drawCharts(){
   const tot = row("TOTAL"), lab = months(), srcs = sources();
   const yfmt = {ticks: {callback: v => fmt(v)}};
@@ -586,15 +699,18 @@ function drawCharts(){
     {label: T("2026 target", "Dự toán 2026") + ": " + fmt(tot.target), data: lab.map(() => tot.target), borderColor: C.red, borderDash: [8, 5], borderWidth: 2.5, pointRadius: 0},
     {label: T("Collected T1–T", "Đã thu T1–T") + a + ": " + fmt(tot.ytd26), data: cum, borderColor: C.navy, backgroundColor: C.navy, borderWidth: 3.5, pointRadius: 4,
       lbl: (v, i) => i + 1 === a ? fmt(v) : "", lblDown: true},   // below the point: clear of the target line
-    {label: T("Range low", "Cận dưới"), data: projPath("lo"), borderColor: "rgba(0,113,188,.25)", borderWidth: 1, pointRadius: 0, fill: false},
-    {label: T("Range", "Khoảng tin cậy"), data: projPath("hi"), borderColor: "rgba(0,113,188,.25)", backgroundColor: "rgba(0,113,188,.12)", borderWidth: 1, pointRadius: 0, fill: "-1"},
+    {nohl: true, label: T("Range low", "Cận dưới"), data: projPath("lo"), borderColor: "rgba(0,113,188,.25)", borderWidth: 1, pointRadius: 0, fill: false},
+    {nohl: true, label: T("Range", "Khoảng tin cậy"), data: projPath("hi"), borderColor: "rgba(0,113,188,.25)", backgroundColor: "rgba(0,113,188,.12)", borderWidth: 1, pointRadius: 0, fill: "-1"},
     {label: T("Estimate for the remaining months → full year", "Ước các tháng còn lại → cả năm") + ": " + fmt(tot.est), data: projPath("est"), borderColor: C.blue, backgroundColor: C.blue, borderDash: [6, 4], borderWidth: 3, pointRadius: 4,
       lbl: (v, i) => i === 11 && a < 12 ? fmt(v) : "", lblUp: true}]},
     options: {layout: {padding: {top: 18, right: 34}}, scales: {y: Object.assign({beginAtZero: true}, yfmt)}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 2}}}}});
   const byDev = srcs.slice().sort((x, y) => (y.dev_bn || 0) - (x.dev_bn || 0));
   chart("c-ou", {type: "bar", data: {labels: byDev.map(r => short(r) + "  " + sgn(r.vs_target, 0)), datasets: [{label: "", data: byDev.map(r => r.dev_bn),
-      backgroundColor: byDev.map(r => r.dev_bn >= 0 ? C.green : C.red), lbl: v => sbn(v)}]},
-    options: {indexAxis: "y", layout: {padding: {right: 10}}, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => sbn(c.raw) + " " + T("bn", "tỷ")}}},
+      backgroundColor: byDev.map(r => { const c = r.dev_bn >= 0 ? C.green : C.red; return SEL && byDev.some(x => x.code === SEL) && r.code !== SEL ? fadeC(c) : c; }),
+      borderColor: byDev.map(r => r.code === SEL ? "#111" : "rgba(0,0,0,0)"), borderWidth: 1.5, lbl: v => sbn(v)}]},
+    options: {indexAxis: "y", layout: {padding: {right: 10}},
+      onClick: (e, els, ch) => { const el = ch.getElementsAtEventForMode(e, "nearest", {intersect: true, axis: "y"}, false)[0]; const c = el ? byDev[el.index].code : null; setTimeout(() => c ? pick(c) : resetAll()); },
+      onHover: (e, els, ch) => { e.native.target.style.cursor = ch.getElementsAtEventForMode(e, "nearest", {intersect: true, axis: "y"}, false).length ? "pointer" : "default"; }, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => sbn(c.raw) + " " + T("bn", "tỷ")}}},
       scales: {x: {suggestedMin: Math.min(0, ...byDev.map(r => r.dev_bn || 0)) * 1.25, suggestedMax: Math.max(0, ...byDev.map(r => r.dev_bn || 0)) * 1.15,
         ticks: {callback: v => sbn(v)}}, y: {ticks: {font: {size: 11}}}}}});
   chart("c-mon", {data: {labels: lab, datasets: [
@@ -602,8 +718,8 @@ function drawCharts(){
     {type: "bar", label: T("2026 monthly", "Thu tháng 2026"), data: gate(ser("TOTAL", "m26")), backgroundColor: C.navy, order: 1},
     {type: "bar", label: T("2025 monthly", "Thu tháng 2025"), data: ser("TOTAL", "m25"), backgroundColor: C.grey, order: 1}]}, options: {scales: {y: yfmt}}});
   chart("c-fan", {type: "line", data: {labels: lab, datasets: [
-    {label: T("Range low", "Cận dưới"), data: gate(ser("TOTAL", "lo")), borderColor: "rgba(0,113,188,.2)", pointRadius: 0, fill: false},
-    {label: T("Range", "Khoảng tin cậy"), data: gate(ser("TOTAL", "hi")), borderColor: "rgba(0,113,188,.2)", backgroundColor: "rgba(0,113,188,.15)", pointRadius: 0, fill: "-1"},
+    {nohl: true, label: T("Range low", "Cận dưới"), data: gate(ser("TOTAL", "lo")), borderColor: "rgba(0,113,188,.2)", pointRadius: 0, fill: false},
+    {nohl: true, label: T("Range", "Khoảng tin cậy"), data: gate(ser("TOTAL", "hi")), borderColor: "rgba(0,113,188,.2)", backgroundColor: "rgba(0,113,188,.15)", pointRadius: 0, fill: "-1"},
     {label: T("Full-year estimate", "Ước cả năm"), data: gate(ser("TOTAL", "est")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 3, pointRadius: 3},
     {label: T("2026 target", "Dự toán 2026"), data: lab.map(() => tot.target), borderColor: C.red, borderDash: [6, 4], pointRadius: 0}]},
     options: {scales: {y: yfmt}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 0}}}}});
@@ -612,39 +728,34 @@ function drawCharts(){
     {label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true), borderColor: C.orange, borderDash: [6, 4], pointRadius: 0, borderWidth: 2},
     {label: T("2025 cumulative", "Lũy kế 2025"), data: ser("TOTAL", "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 2}]}, options: {scales: {y: yfmt}}});
   const SC = srcColours(srcs);
-  const on = SC.ordered.some(r => r.code === SEL);   // a source picked: the others fade, the picked one shows every value
-  const pickDs = (r, base, lblSel) => !on ? base : r.code === SEL ? Object.assign(base, {lbl: lblSel, lblSel: true, lblIn: false, borderColor: "#111", borderWidth: 1.5})
-    : Object.assign(base, {backgroundColor: fade(base.backgroundColor), lbl: null});
+  // a source picked: the others fade, the picked one shows every value (room left above the bars for the labels)
+  const mkPick = list => { const on = list.some(r => r.code === SEL);
+    const f = (r, base, lblSel) => !on ? base : r.code === SEL ? Object.assign(base, {lbl: lblSel, lblSel: true, lblIn: false, borderColor: "#111", borderWidth: 1.5})
+      : Object.assign(base, {backgroundColor: fade(base.backgroundColor), lbl: null});
+    f.pad = on ? {layout: {padding: {top: 42}}} : {}; return f; };
+  let pickDs = mkPick(SC.ordered);
   chart("c-stk", {data: {labels: lab, datasets: [{type: "line", label: T("2026 target, monthly phased", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", false), borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
       .concat(SC.ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: gate(ser(r.code, "m26")), backgroundColor: SC.col[r.code], stack: "s", order: 1}, v => fmt(v))))},
-    options: Object.assign(pickOpts(), {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
+    options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
       plugins: {legend: pickLegend({position: "right", labels: {boxWidth: 12, font: {size: 11}}}), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
-  const ordered = SC.ordered, colOf = SC.col;
+  // section 4: the sources, or the three groups (toggle above the section)
+  const ordered = GRP4 ? ["DISC", "PRIV", "OTH"].map(row) : SC.ordered, colOf = GRP4 ? {DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F"} : SC.col;
+  pickDs = mkPick(ordered);
   const labT = lab.concat([T("2025 collection", "Thực hiện 2025"), T("2026 target", "Dự toán 2026"), T("2026 estimate", "Ước cả năm 2026")]);
   const vals = r => gate(ser(r.code, "c26")).concat([r.actual25, r.target, r.est]);
   const colTot = labT.map((_, k) => ordered.reduce((s, r) => s + (vals(r)[k] || 0), 0));
   const legendR = {position: "right", labels: {boxWidth: 10, font: {size: 10}}};
   chart("c-mixa", {type: "bar", data: {labels: labT, datasets: ordered.map(r => pickDs(r, {code: r.code, label: short(r), data: vals(r).map((v, k) => v == null || !colTot[k] ? null : v / colTot[k]), backgroundColor: colOf[r.code], stack: "s",
       lbl: v => v >= 0.08 ? Math.round(v * 100) + "%" : "", lblIn: true}, v => pct(v, 1)))},
-    options: Object.assign(pickOpts(), {scales: {x: {stacked: true}, y: {stacked: true, max: 1, ticks: {callback: v => pct(v, 0)}}},
+    options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: {stacked: true, max: 1, ticks: {callback: v => pct(v, 0)}}},
       plugins: {legend: pickLegend(legendR), tooltip: {callbacks: {label: c => c.dataset.label + ": " + pct(c.raw, 1)}}}})});
   chart("c-mixm", {data: {labels: labT, datasets: [{type: "line", label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true).concat([null, null, null]),
       borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
-    .concat(ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: vals(r), backgroundColor: colOf[r.code], stack: "s", order: 1}, v => fmt(v))))},
-    options: Object.assign(pickOpts(), {scales: {x: {stacked: true}, y: Object.assign({stacked: true, beginAtZero: true}, yfmt)},
+    .concat(ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: vals(r), backgroundColor: colOf[r.code], stack: "s", order: 1,
+      lbl: GRP4 ? v => fmt(v) : null, lblIn: GRP4}, v => fmt(v))))},
+    options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: Object.assign({stacked: true, beginAtZero: true}, yfmt)},
       plugins: {legend: pickLegend(legendR), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
-  smList().forEach((r, i) => { const pk = SEL === r.code, end = (v, k) => k === 11 ? fmt(v) : "";
-    chart("c-sm" + i, {type: "line", data: {labels: lab.map(x => x.split(" ")[0]), datasets: [
-    {label: T("2026 cumulative", "Lũy kế 2026"), data: gate(ser(r.code, "c26")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 2.5, pointRadius: pk ? 3 : 2,
-      lbl: pk ? v => fmt(v) : null, lblUp: true},
-    {label: T("2026 target path", "Lộ trình dự toán 2026"), data: phased(r.code, true), borderColor: C.orange, borderDash: [5, 3], pointRadius: 0, borderWidth: 1.5,
-      lbl: pk ? end : null},
-    {label: T("2025 cumulative", "Lũy kế 2025"), data: ser(r.code, "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 1.5, lbl: pk ? end : null},
-    {label: T("Range low", "Cận dưới"), data: projPath("lo", r.code), borderColor: "rgba(0,113,188,.3)", borderWidth: 1, pointRadius: 0, fill: false},
-    {label: T("Range high", "Cận trên"), data: projPath("hi", r.code), borderColor: "rgba(0,113,188,.3)", backgroundColor: "rgba(0,113,188,.15)", borderWidth: 1, pointRadius: 0, fill: "-1"},
-    {label: T("Estimate", "Ước"), data: projPath("est", r.code), borderColor: C.blue, borderDash: [4, 3], borderWidth: 2, pointRadius: 0, lbl: pk ? end : null}]},
-    options: {layout: {padding: pk ? {top: 16, right: 50} : 0}, plugins: {legend: pk ? {display: true, position: "bottom", labels: {boxWidth: 12, font: {size: 10.5}, filter: x => ![3, 4].includes(x.datasetIndex)}} : {display: false}},
-      scales: {x: {ticks: {font: {size: pk ? 11 : 9}, maxRotation: 0, autoSkip: true}}, y: {ticks: {font: {size: pk ? 11 : 9}, callback: v => fmt(v)}}}}}); });
+  smView().forEach((r, i) => { const cfg = smCfg(r, SEL === r.code); cfg.noClick = true; chart("c-sm" + i, cfg); });
 }
 
 function footer(){
@@ -879,8 +990,8 @@ const REPORT_SIZES = {"c-top": [680, 330], "c-stk": [680, 360], "c-fan": [680, 3
   "c-mixa": [680, 380], "c-mixm": [680, 380], "c-ou": [680, 380]};
 const whiteBg = {id: "whiteBg", beforeDraw(ch){ const c = ch.ctx; c.save(); c.globalCompositeOperation = "destination-over"; c.fillStyle = "#fff"; c.fillRect(0, 0, ch.width, ch.height); c.restore(); }};
 function reportCharts(L){
-  const keep = LANG, keepSel = SEL; LANG = L; SINK = {}; SEL = null;
-  try { drawCharts(); } finally { LANG = keep; SEL = keepSel; }
+  const keep = [LANG, SEL, HL, GRP4, GRP5]; LANG = L; SINK = {}; SEL = null; HL = null; GRP4 = false; GRP5 = false;
+  try { drawCharts(); } finally { [LANG, SEL, HL, GRP4, GRP5] = keep; }
   const cfgs = SINK; SINK = null;
   const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-20000px;top:0;";
   document.body.appendChild(box);
