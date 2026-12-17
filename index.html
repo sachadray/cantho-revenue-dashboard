@@ -362,9 +362,7 @@ function render(){
       sbn(tot.dev_bn) + `<small> ${T1("bn", "tỷ")}</small>`, extra ? GOOD : BAD, chip(extra ? T("Expected for the year", "Ước cả năm") : T("Shortfall expected", "Ước hụt thu"), extra ? GOOD : BAD), vizQ2,
       T1(`<b>${sbn(devPI)}</b> bn from lottery and land, earmarked for public investment · <b>${sbn(devRest)}</b> bn other`, `<b>${sbn(devPI)}</b> tỷ từ xổ số và đất đai (dành cho đầu tư công) · <b>${sbn(devRest)}</b> tỷ nguồn khác`),
       `<li>${T1(`Year-end ${pct(m.conf, 0)} range: <b>${sbn(tot.lo - tot.target)}</b> to <b>${sbn(tot.hi - tot.target)}</b> bn (${sgn(tot.dev_bn / tot.target)} of the target)`, `Khoảng tin cậy ${pct(m.conf, 0)} cuối năm: <b>${sbn(tot.lo - tot.target)}</b> đến <b>${sbn(tot.hi - tot.target)}</b> tỷ (${sgn(tot.dev_bn / tot.target)} dự toán)`)}</li>
-       <li>${T1("Lottery and land revenue (land use levy, land rental, other land) are earmarked for public investment", "Thu xổ số kiến thiết và thu từ đất (tiền sử dụng đất, thuê đất, thu khác về đất) dành cho đầu tư công")}</li>
        <li>${T1(`So far: ${fmt(tot.ytd26)} bn collected, <b>${sbn(tot.ytd26 - tot.target)}</b> vs the annual target`, `Đến nay: đã thu ${fmt(tot.ytd26)} tỷ, <b>${sbn(tot.ytd26 - tot.target)}</b> so với dự toán năm`)}</li>
-       <li>${T1(`<b>${sbn(tot.ytd_vs_phased)}</b> bn vs the target phased to T${a}`, `<b>${sbn(tot.ytd_vs_phased)}</b> tỷ so với dự toán phân bổ đến T${a}`)}</li>
        <li>${T1("Already above their annual target", "Đã vượt dự toán cả năm")}: ${aboveAnnual.length ? aboveAnnual.map(r => `${short(r)} <b>${sbn(r.ytd26 - r.target)}</b>`).join(" · ") : T1("no source yet", "chưa có nguồn nào")}</li>`) +
     card("Q3", ["Is collection aligned with the 2025 monthly profile?", "Tiến độ thu có phù hợp với diễn biến thu hàng tháng năm 2025?", "Monthly pace", "Tiến độ tháng"],
       sgn(mDev), mDev >= 0 ? GOOD : BAD, chip(T(`${MEN[a - 1]} ${mDev >= 0 ? "above" : "below"} phased target`, `Tháng ${a} ${mDev >= 0 ? "vượt" : "thấp hơn"} dự toán phân bổ`), mDev >= 0 ? GOOD : BAD), vizQ3,
@@ -376,10 +374,11 @@ function render(){
       `${pct(D.share_ytd26, 0)}<small> / </small>${pct(P.share_ytd26, 0)}`, "#1F2933", chip(T("Discretionary / private", "Chủ động / tư nhân"), NEUTRAL), vizQ4,
       top3.slice(0, 2).map(r => `${r.name} <b>${pct(r.share, 0)}</b> (${ppTxt(r.share - r.share25)})`).join(" · "),
       `<li>${T1(`2025, same months: discretionary ${pct(D.share_ytd25, 0)} · private ${pct(P.share_ytd25, 0)}`, `Cùng kỳ 2025: chủ động ${pct(D.share_ytd25, 0)} · tư nhân ${pct(P.share_ytd25, 0)}`)}</li>
-       <li>${T1("Against their targets", "So với dự toán")}: ${T1("discretionary", "chủ động")} <b>${sgn(D.vs_target, 0)}</b> · ${T1("private", "tư nhân")} <b>${sgn(P.vs_target, 0)}</b></li>`) +
+       <li>${T1("Against their targets", "So với dự toán")}: ${T1("discretionary", "chủ động")} <b>${sgn(D.vs_target, 0)}</b> · ${T1("private", "tư nhân")} <b>${sgn(P.vs_target, 0)}</b></li>
+       <li>${T1(`Other sources: ${pct(O.share_ytd26, 0)} of revenue (2025: ${pct(O.share_ytd25, 0)})`, `Nguồn khác: ${pct(O.share_ytd26, 0)} số thu (2025: ${pct(O.share_ytd25, 0)})`)}</li>`) +
     card("Q5", ["Which revenue sources need attention?", "Nguồn thu nào cần lưu ý?", "Watch list", "Cần theo dõi"],
       String(under.length), A4c === WATCH ? "#B07A00" : A4c, chip(T(under.length === 1 ? "source below target" : "sources below target", "nguồn dưới dự toán"), A4c), vizQ5,
-      best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `${shortC(best)} <b>${sbn(best.dev_bn)}</b>` : "",
+      best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `${shortC(best)} <b>${sbn(best.dev_bn)}</b> (${sgn(best.vs_target, 0)})` : "",
       `<li class="neg">▼ ${T1("Below target", "Dưới dự toán")}: <span style="color:#1F2937">${under.slice(0, 3).map(item).join(" · ") || "–"}</span></li>
        <li class="pos">▲ ${T1("Most above target", "Vượt nhiều nhất")}: <span style="color:#1F2937">${over.slice(0, 3).map(item).join(" · ") || "–"}</span></li>
        <li>${T1(`Rule: full-year estimate vs target beyond ±${pct(m.flag_thr, 0)}`, `Quy tắc: ước cả năm lệch dự toán quá ±${pct(m.flag_thr, 0)}`)}</li>`) +
@@ -388,7 +387,7 @@ function render(){
   // kept short so the five answers and this chart fit on one laptop screen (about 730 px under the header)
   h += `<h2 class="sec" style="margin-top:14px">${T("2026 at a glance", "Năm 2026: tổng quan")}</h2>` +
     panel("c-top", "2026 domestic revenue, cumulative: target, collected to T" + a + " and estimate for the remaining months (bn VND)", "Thu nội địa 2026, lũy kế: dự toán, số đã thu đến T" + a + " và ước các tháng còn lại (tỷ đồng)", 225,
-      T1("Solid line: collected so far. Dashed blue: estimate for the remaining months, following the 2025 monthly profile, to the full-year estimate (shaded: range). Dashed red: 2026 target.", "Đường liền: số đã thu. Nét đứt xanh: ước các tháng còn lại theo diễn biến thu năm 2025, đến ước cả năm (vùng tô: khoảng tin cậy). Nét đứt đỏ: dự toán 2026."));
+      T1("Navy: collected so far. Dashed blue: estimate for the remaining months, following the 2025 monthly profile, to the full-year estimate (shaded: range). Dashed red: 2026 target. Dotted orange: 2026 target, phased monthly on the 2025 profile. Grey: 2025 cumulative.", "Xanh đậm: số đã thu. Nét đứt xanh: ước các tháng còn lại theo diễn biến thu năm 2025, đến ước cả năm (vùng tô: khoảng tin cậy). Nét đứt đỏ: dự toán 2026. Chấm cam: dự toán 2026 phân bổ theo tháng theo diễn biến 2025. Xám: lũy kế 2025."));
   h += SEC("1. At a glance: sources over / under target, and monthly collection vs 2025", "1. Tóm tắt: nguồn thu vượt / dưới dự toán và thu hàng tháng so với năm 2025") + `<div class="grid2">
     ${panel("c-ou", "Revenue sources over / under target: full-year estimate minus 2026 target (bn VND)", "Nguồn thu vượt / dưới dự toán: ước cả năm trừ dự toán 2026 (tỷ đồng)", 360)}
     ${panel("c-mon", "Monthly collection: 2026 vs 2025 and the 2026 target, monthly phased (bn VND)", "Thu hàng tháng: năm 2026, năm 2025 và dự toán 2026 phân bổ theo tháng (tỷ đồng)", 360)}</div>`;
@@ -464,7 +463,9 @@ function drawCharts(){
     {label: T("Range low", "Cận dưới"), data: projPath("lo"), borderColor: "rgba(0,113,188,.25)", borderWidth: 1, pointRadius: 0, fill: false},
     {label: T("Range", "Khoảng tin cậy"), data: projPath("hi"), borderColor: "rgba(0,113,188,.25)", backgroundColor: "rgba(0,113,188,.12)", borderWidth: 1, pointRadius: 0, fill: "-1"},
     {label: T("Estimate for the remaining months → full year", "Ước các tháng còn lại → cả năm") + ": " + fmt(tot.est), data: projPath("est"), borderColor: C.blue, backgroundColor: C.blue, borderDash: [6, 4], borderWidth: 3, pointRadius: 4,
-      lbl: (v, i) => i === 11 && a < 12 ? fmt(v) : "", lblUp: true}]},
+      lbl: (v, i) => i === 11 && a < 12 ? fmt(v) : "", lblUp: true},
+    {label: T("2026 target, phased monthly", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", true), borderColor: C.orange, borderDash: [3, 3], borderWidth: 2, pointRadius: 0},
+    {label: T("2025 cumulative", "Lũy kế 2025"), data: ser("TOTAL", "c25"), borderColor: C.grey, borderWidth: 2, pointRadius: 0}]},
     options: {layout: {padding: {top: 18, right: 34}}, scales: {y: Object.assign({beginAtZero: true}, yfmt)}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 2}}}}});
   const byDev = srcs.slice().sort((x, y) => (y.dev_bn || 0) - (x.dev_bn || 0));
   chart("c-ou", {type: "bar", data: {labels: byDev.map(r => short(r) + "  " + sgn(r.vs_target, 0)), datasets: [{label: "", data: byDev.map(r => r.dev_bn),
