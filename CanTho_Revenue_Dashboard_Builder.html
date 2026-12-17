@@ -234,12 +234,16 @@ const MEMO_LBL = {DISC: ["Total discretionary", "Tổng nguồn thu chủ độn
 const asMemo = r => { if (!r) return null; const x = Object.assign({}, r, {memo: true}), n = MEMO_LBL[r.code];
   if (n) Object.assign(x, {en: n[0], vi: n[1], short_en: n[0], short_vi: n[1], label_en: n[0], label_vi: n[1]}); return x; };
 const nssRow = () => asMemo((DATA.memo || []).find(r => r.code === "NSS"));
+// memo lines placed just above their first source: total SOEs above central SOEs (1.1), the non-state sector above VAT (3.1)
+const HEADS = [["TSOE", "SOEC"], ["NSS", "VAT"]];
+const headRows = () => HEADS.map(h => asMemo((DATA.memo || []).find(r => r.code === h[0]))).filter(Boolean);
 const memoTail = () => ["TVAT", "TCIT", "TEXC", "TNRT", "DISC", "PRIV"].map(row).filter(r => r && r.target != null).map(asMemo);
 function withNss(list){
-  const n = nssRow(), i = list.findIndex(r => r.code === "VAT");
-  return !n || i < 0 ? list : list.slice(0, i).concat([n], list.slice(i));
+  let out = list;
+  HEADS.forEach(([m, before]) => { const n = asMemo((DATA.memo || []).find(r => r.code === m)), i = out.findIndex(r => r.code === before);
+    if (n && i >= 0) out = out.slice(0, i).concat([n], out.slice(i)); });
+  return out;
 }
-// section 5 and the Word appendix: the total, every source (with the non-state sector), then the memo totals
 const smList = () => [row("TOTAL")].concat(withNss(sources()), memoTail());
 // on the dashboard, section 5 can instead show the total and the three groups (toggle above it)
 const smView = () => GRP5 ? [row("TOTAL")].concat(["DISC", "PRIV", "OTH"].map(c => asMemo(row(c)))) : smList();
@@ -249,7 +253,7 @@ const asof = () => Number(DATA.meta.asof);
 const gate = arr => arr.map((v, i) => i + 1 <= asof() ? v : null);
 const short = r => T(r.short_en, r.short_vi);
 // in the answer cards only, where space is short: environmental protection tax as EPT
-const shortC = r => r.code === "EPT" ? T("EPT", r.short_vi) : short(r);
+const shortC = r => r.code === "EPT" ? T("EPT", r.short_vi) : r.code === "FIE" ? T("FIEs", r.short_vi) : short(r);
 // sources ranked by share of collection so far, with the three land lines counted as one source, "Land"
 const LAND = ["LUL", "LRN", "LOTH"];
 function leaders(srcs, nameOf){
@@ -568,15 +572,15 @@ function table(){
     ["vs same months 2025", "So cùng kỳ 2025", "yoy"], ["Full-year estimate", "Ước cả năm", "est"], ["Range", "Khoảng tin cậy", "lo"],
     ["Estimate − target (bn)", "Ước − dự toán (tỷ)", "dev_bn"], ["Estimate vs target", "Ước so dự toán", "vs_target"], ["Flag", "Cảnh báo", "vs_target"]];
   const arrow = k => TSORT && TSORT.k === k ? (TSORT.dir < 0 ? " ▼" : " ▲") : "";
-  let s = `<div class="tnote">${T1("Click a column header to sort: largest first, then smallest first, then budget line order. The total row stays at the bottom. Rows in italics are memo lines (non-state sector, totals by tax, total discretionary, total private sector): already counted in the sources, not added again.",
-    "Bấm vào tiêu đề cột để sắp xếp: lớn nhất trước, nhỏ nhất trước, rồi theo thứ tự dòng thu. Dòng tổng luôn ở cuối. Các dòng in nghiêng là dòng ghi nhớ (khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): đã gồm trong các nguồn thu, không cộng thêm.")}</div><div class="twrap"><table class="stable"><tr>` +
+  let s = `<div class="tnote">${T1("Click a column header to sort: largest first, then smallest first, then budget line order. The total row stays at the bottom. Rows in italics are memo lines (total SOEs, non-state sector, totals by tax, total discretionary, total private sector): already counted in the sources, not added again.",
+    "Bấm vào tiêu đề cột để sắp xếp: lớn nhất trước, nhỏ nhất trước, rồi theo thứ tự dòng thu. Dòng tổng luôn ở cuối. Các dòng in nghiêng là dòng ghi nhớ (tổng DNNN, khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): đã gồm trong các nguồn thu, không cộng thêm.")}</div><div class="twrap"><table class="stable"><tr>` +
     H.map((x, i) => `<th data-i="${i}" tabindex="0" scope="col" aria-sort="${TSORT && TSORT.k === (x[2] + "_" + i) ? (TSORT.dir < 0 ? "descending" : "ascending") : "none"}" title="${T1("Sort", "Sắp xếp")}">${T(x[0], x[1])}${arrow(i === 0 ? "_order" : x[2] + "_" + i)}</th>`).join("") + "</tr>";
   let rows = sources();
   if (TSORT){ const k = TSORT.field; rows = rows.slice().sort((x, y) => ((x[k] == null) - (y[k] == null)) || ((x[k] || 0) - (y[k] || 0)) * TSORT.dir); }
   const subs = code => (DATA.detail || []).filter(d => d.parent === code);
   rows = rows.flatMap(x => [x].concat(subs(x.code)));
   // memo lines in italics: the non-state sector above VAT (at the end when sorted), the totals by tax and by group above the total
-  rows = (TSORT ? rows.concat([nssRow()].filter(Boolean)) : withNss(rows)).concat(memoTail(), [row("TOTAL")]);
+  rows = (TSORT ? rows.concat(headRows()) : withNss(rows)).concat(memoTail(), [row("TOTAL")]);
   for (const r of rows){
     const t = r.code === "TOTAL", sub = !!r.parent;
     s += `<tr class="${t ? "tot" : sub ? "sub" : r.memo ? "memo" : ""}"><td>${label(r)}</td><td>${fmt(r.target)}</td><td>${fmt(r.ytd26)}</td><td>${pct(r.share_ytd26)}</td>
@@ -705,7 +709,7 @@ function drawCharts(){
       lbl: (v, i) => i === 11 && a < 12 ? fmt(v) : "", lblUp: true}]},
     options: {layout: {padding: {top: 18, right: 34}}, scales: {y: Object.assign({beginAtZero: true}, yfmt)}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 2}}}}});
   const byDev = srcs.slice().sort((x, y) => (y.dev_bn || 0) - (x.dev_bn || 0));
-  chart("c-ou", {type: "bar", data: {labels: byDev.map(r => short(r) + "  " + sgn(r.vs_target, 0)), datasets: [{label: "", data: byDev.map(r => r.dev_bn),
+  chart("c-ou", {type: "bar", data: {labels: byDev.map(r => (r.code === "FIE" ? shortC(r) : short(r)) + "  " + sgn(r.vs_target, 0)), datasets: [{label: "", data: byDev.map(r => r.dev_bn),
       backgroundColor: byDev.map(r => { const c = r.dev_bn >= 0 ? C.green : C.red; return SEL && byDev.some(x => x.code === SEL) && r.code !== SEL ? fadeC(c) : c; }),
       borderColor: byDev.map(r => r.code === SEL ? "#111" : "rgba(0,0,0,0)"), borderWidth: 1.5, lbl: v => sbn(v)}]},
     options: {indexAxis: "y", layout: {padding: {right: 10}},
@@ -760,8 +764,8 @@ function drawCharts(){
 
 function footer(){
   document.getElementById("foot").innerHTML = T1(
-    "Method: the full-year estimate of each source = collection to date ÷ the share of its 2025 revenue collected by the same month (2025 monthly collection profile); the total is the sum of the sources. The range uses the error by month set on the ASSUMPTIONS sheet. The range reflects historical trends and model assumptions; actual outturns may fall outside this range. EPT (in the answers at the top) = environmental protection tax. Sources are mutually exclusive: VAT, CIT, excise and natural resource tax (3.1–3.4) cover the non-state sector only; taxes paid by SOEs and FIEs are in their own lines; lottery is a separate line. Rows and charts in italics (non-state sector, totals by tax, total discretionary, total private sector) are memo lines: already counted in the sources.",
-    "Phương pháp: ước cả năm của từng nguồn = số thu lũy kế ÷ tỷ trọng số thu lũy kế cùng kỳ trong tổng thu năm 2025 của nguồn đó; tổng thu là tổng các nguồn. Khoảng tin cậy dùng sai số theo tháng ở sheet ASSUMPTIONS. BVMT = thuế bảo vệ môi trường. Khoảng tin cậy phản ánh xu hướng trong quá khứ và các giả định của mô hình; số thu thực tế có thể nằm ngoài khoảng này. Các nguồn không trùng nhau: thuế GTGT, TTĐB, TNDN và thuế tài nguyên (3.1–3.4) chỉ gồm khu vực ngoài quốc doanh; thuế của DNNN và doanh nghiệp ĐTNN ở dòng riêng; xổ số là dòng riêng. Các dòng và biểu đồ in nghiêng (khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân) là dòng ghi nhớ: đã gồm trong các nguồn thu.")
+    "Method: the full-year estimate of each source = collection to date ÷ the share of its 2025 revenue collected by the same month (2025 monthly collection profile); the total is the sum of the sources. The range uses the error by month set on the ASSUMPTIONS sheet. The range reflects historical trends and model assumptions; actual outturns may fall outside this range. EPT (in the answers at the top) = environmental protection tax. Sources are mutually exclusive: VAT, CIT, excise and natural resource tax (3.1–3.4) cover the non-state sector only; taxes paid by SOEs and FIEs are in their own lines; lottery is a separate line. Rows and charts in italics (total SOEs, non-state sector, totals by tax, total discretionary, total private sector) are memo lines: already counted in the sources.",
+    "Phương pháp: ước cả năm của từng nguồn = số thu lũy kế ÷ tỷ trọng số thu lũy kế cùng kỳ trong tổng thu năm 2025 của nguồn đó; tổng thu là tổng các nguồn. Khoảng tin cậy dùng sai số theo tháng ở sheet ASSUMPTIONS. BVMT = thuế bảo vệ môi trường. Khoảng tin cậy phản ánh xu hướng trong quá khứ và các giả định của mô hình; số thu thực tế có thể nằm ngoài khoảng này. Các nguồn không trùng nhau: thuế GTGT, TTĐB, TNDN và thuế tài nguyên (3.1–3.4) chỉ gồm khu vực ngoài quốc doanh; thuế của DNNN và doanh nghiệp ĐTNN ở dòng riêng; xổ số là dòng riêng. Các dòng và biểu đồ in nghiêng (tổng DNNN, khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân) là dòng ghi nhớ: đã gồm trong các nguồn thu.")
     + manNote((en, v) => LANG === "vi" ? v : en)
     + "<br>" + srcNote((en, v) => LANG === "vi" ? v : en) + T1(" Generated from CanTho_Revenue_Monitoring_Tool.xlsx.", " Tạo từ CanTho_Revenue_Monitoring_Tool.xlsx.");
 }
@@ -935,9 +939,9 @@ function reportXml(L){
   const memoW = d => [cell("", W2[0], {i: true}), cell(nm(d), W2[1], {align: "left", i: true}), cell(bn(d.target), W2[2], {i: true}), cell(bn(d.ytd26), W2[3], {i: true}),
     cell(pctOr(d.pct_target, p2), W2[4], {i: true}), cell(pctOr(d.yoy, v => (v >= 0 ? "+" : "") + nf(v * 100, 1, L) + "%"), W2[5], {i: true}), cell(bn(d.est), W2[6], {i: true}),
     cell(d.target ? p2(d.est / d.target) : "–", W2[7], {i: true})];
-  const nss = nssRow();
+  const heads = Object.fromEntries(HEADS.map(([m, before]) => [before, (DATA.memo || []).find(r => r.code === m)]).filter(x => x[1]).map(([b, r]) => [b, asMemo(r)]));
   srcs.forEach((r, i) => {
-    if (r.code === "VAT" && nss) rows2.push(memoW(nss));   // revenue from the non-state sector (3), memo line above 3.1
+    if (heads[r.code]) rows2.push(memoW(heads[r.code]));   // total SOEs above 1.1, revenue from the non-state sector (3) above 3.1
     rows2.push([cell(String(i + 1), W2[0], {align: "center"}), cell(nm(r), W2[1], {align: "left"}), cell(bn(r.target), W2[2]), cell(bn(r.ytd26), W2[3]),
       cell(p2(r.pct_target), W2[4]), cell((r.yoy >= 0 ? "+" : "") + nf(r.yoy * 100, 1, L) + "%", W2[5]), cell(bn(r.est), W2[6]), cell(p2(r.est / r.target), W2[7])]);
     // SOE and FIE tax lines: memo rows, already included in the source above
@@ -953,8 +957,8 @@ function reportXml(L){
   b += para(run(S(`Note: ${srcNote((en, v) => en).replace(/^Sources: /, "")} The full-year estimate of each source is its collection to date divided by the share of its ${yc} revenue collected by the same month.${manNote((en, v) => en)} Revenue sources do not overlap: VAT, CIT and excise cover the non-state sector only; taxes paid by SOEs and foreign-invested enterprises are reported in their own lines.${m.dash_url ? ` The interactive dashboard is available at ${m.dash_url}.` : ""}`,
     `Ghi chú: ${srcNote((en, v) => v).replace(/^Nguồn: /, "")} Ước cả năm của từng nguồn thu bằng số thu lũy kế chia cho tỷ trọng số thu lũy kế cùng kỳ trong tổng thu cả năm ${yc} của nguồn đó.${manNote((en, v) => v)} Các nguồn thu không trùng lặp: thuế GTGT, TNDN, TTĐB chỉ gồm khu vực ngoài quốc doanh; thuế của doanh nghiệp nhà nước và doanh nghiệp có vốn đầu tư nước ngoài được tính ở dòng riêng.${m.dash_url ? ` Dashboard trực tuyến: ${m.dash_url}.` : ""}`), {i: true, sz: 22}), {before: 120});
   const acr = (DATA.acronyms || []).map(x => vi ? `${x.vi}: ${x.vi_def.charAt(0).toLowerCase() + x.vi_def.slice(1)}` : `${x.en}: ${x.en_def.charAt(0).toLowerCase() + x.en_def.slice(1)}`);
-  if (acr.length) b += para(run(S("Rows in italics under central SOEs, local SOEs and FIEs: tax lines, already included in the row above. Unnumbered rows in italics (revenue from the non-state sector, totals by tax, total discretionary, total private sector): memo lines, already counted in the sources and not added to the total. Abbreviations: ",
-      "Các dòng in nghiêng dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: chi tiết theo sắc thuế, đã gồm trong dòng phía trên. Các dòng in nghiêng không đánh số (thu từ khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): dòng ghi nhớ, đã gồm trong các nguồn thu và không cộng vào tổng. Chữ viết tắt: ") + acr.join("; ") + ".", {i: true, sz: 22}), {before: 60});
+  if (acr.length) b += para(run(S("Rows in italics under central SOEs, local SOEs and FIEs: tax lines, already included in the row above. Unnumbered rows in italics (total SOEs, revenue from the non-state sector, totals by tax, total discretionary, total private sector): memo lines, already counted in the sources and not added to the total. Abbreviations: ",
+      "Các dòng in nghiêng dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: chi tiết theo sắc thuế, đã gồm trong dòng phía trên. Các dòng in nghiêng không đánh số (tổng DNNN, thu từ khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): dòng ghi nhớ, đã gồm trong các nguồn thu và không cộng vào tổng. Chữ viết tắt: ") + acr.join("; ") + ".", {i: true, sz: 22}), {before: 60});
   const inc = withNss(srcs).concat(memoTail()).filter(r => r.incl_en);
   if (inc.length) b += para(run(S("What each revenue source includes: ", "Nội dung từng nguồn thu: ") + inc.map(r => `${sname(r)}: ${vi ? r.incl_vi : r.incl_en}`).join(" "), {i: true, sz: 22}), {before: 60});
   b += para(S("The Department of Finance reports to the City People's Committee for its information and direction.", "Sở Tài chính báo cáo Ủy ban nhân dân thành phố xem xét, chỉ đạo."), {before: 120});
