@@ -496,7 +496,7 @@ function render(){
   const mDev = tot.m26_last / mTgt - 1;
   const card = (q, full, big, bigCol, ch, viz, line, det) => `<div class="card">
     <div class="q" title="${Y(T(full[0], full[1]))}">${q} · ${T(full[2], full[3])}</div>
-    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : " figlink"}"${q === "Q5" ? "" : ` data-fig="${({Q1: "TOTAL", Q2: "c-fan", Q3: "c-stk", Q4: "c-mixa"})[q]}" role="button" tabindex="0" title="${T1("Click to see the full chart", "Bấm để xem biểu đồ đầy đủ")}"`}>${viz}</div>
+    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : " figlink"}"${q === "Q5" ? "" : ` data-fig="${({Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa"})[q]}" role="button" tabindex="0" title="${T1("Click to see the full chart", "Bấm để xem biểu đồ đầy đủ")}"`}>${viz}</div>
     <div class="one">${line}</div>
     <details><summary>${T("Details", "Chi tiết")}</summary><div class="fq">${T(full[0], full[1])}</div><ul>${det}</ul></details></div>`;
   const q1Col = q1 === 3 ? BAD : GOOD;
@@ -682,11 +682,11 @@ function cfgOf(id, grp4){
   try { drawCharts(); return SINK[id]; } finally { SINK = null; [SEL, HL, GRP4, GRP5] = keep; }
 }
 const panelTitle = id => { const c = document.getElementById(id), h = c && c.closest(".panel").querySelector("h3"); return h ? h.innerHTML : ""; };
-// Q1-Q4: a click on the small picture opens the full figure (Q1: total domestic revenue as in section 5, Q2: section 2 left,
+// Q1-Q4: a click on the small picture opens the full figure (Q1: total domestic revenue as in section 5, Q2: section 1 left,
 // Q3: section 3, Q4: section 4 left, with its toggle)
 function showFig(f, grp){
   if (f === "TOTAL") return showSrc("TOTAL");
-  if (f !== "c-mixa") return openModal(panelTitle(f), "", cfgOf(f), f === "c-stk" ? 470 : 400);
+  if (f !== "c-mixa") return openModal(panelTitle(f), "", cfgOf(f), f === "c-stk" || f === "c-ou" ? 470 : 400);
   grp = grp == null ? GRP4 : grp;
   const title = grp ? T1("Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)")
     : T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)");
@@ -993,11 +993,6 @@ function reportXml(L){
   b += wtable(rows2, W2, {header: true});
   b += para(run(S(`Note: ${srcNote((en, v) => en).replace(/^Sources: /, "")} The full-year estimate of each source is its collection to date divided by the share of its ${yc} revenue collected by the same month.${manNote((en, v) => en)}`,
     `Ghi chú: ${srcNote((en, v) => v).replace(/^Nguồn: /, "")} Ước cả năm của từng nguồn thu bằng số thu lũy kế chia cho tỷ trọng số thu lũy kế cùng kỳ trong tổng thu cả năm ${yc} của nguồn đó.${manNote((en, v) => v)}`), {i: true, sz: 22}), {before: 120});
-  const acr = (DATA.acronyms || []).map(x => vi ? `${x.vi}: ${x.vi_def.charAt(0).toLowerCase() + x.vi_def.slice(1)}` : `${x.en}: ${x.en_def.charAt(0).toLowerCase() + x.en_def.slice(1)}`);
-  if (acr.length) b += para(run(S("Rows in italics under central SOEs, local SOEs and FIEs: tax lines, already included in the row above. Unnumbered rows in italics (total SOEs, revenue from the non-state sector, totals by tax, total discretionary, total private sector): memo lines, already counted in the sources and not added to the total. Abbreviations: ",
-      "Các dòng in nghiêng dưới DNNN trung ương, DNNN địa phương và khu vực ĐTNN: chi tiết theo sắc thuế, đã gồm trong dòng phía trên. Các dòng in nghiêng không đánh số (tổng DNNN, thu từ khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân): dòng ghi nhớ, đã gồm trong các nguồn thu và không cộng vào tổng. Chữ viết tắt: ") + acr.join("; ") + ".", {i: true, sz: 22}), {before: 60});
-  const inc = withNss(srcs).concat(memoTail()).filter(r => r.incl_en);
-  if (inc.length) b += para(run(S("What each revenue source includes: ", "Nội dung từng nguồn thu: ") + inc.map(r => `${sname(r)}: ${vi ? r.incl_vi : r.incl_en}`).join(" "), {i: true, sz: 22}), {before: 60});
   b += para(S("The Department of Finance reports to the City People's Committee for its information and direction.", "Sở Tài chính báo cáo Ủy ban nhân dân thành phố xem xét, chỉ đạo."), {before: 120});
   const sigL = [para(run(S("Recipients:", "Nơi nhận:"), {b: true, i: true, sz: 24}), {indent: false, after: 0, align: "left"}), para(run(S("- As above;\n- Archive.", "- Như trên;\n- Lưu: VT, NS."), {sz: 22}), {indent: false, after: 0, align: "left", line: 240})];
   const sigR = [center(S("DIRECTOR", "GIÁM ĐỐC"), {b: true, sz: 26})];
