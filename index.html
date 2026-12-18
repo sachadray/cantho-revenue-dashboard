@@ -190,13 +190,13 @@ function srcColours(srcs){
     col[r.code] = r.code === "LOT" ? LOTTERY_COL : sh[used[g]++ % sh.length]; });
   return {ordered, col};
 }
-// section 4, view "Tax / non-tax": each source, tax sources (lines 1-5) in blues, then non-tax sources in golds and browns
+// section 4, view "Tax / non-tax": each source, tax sources (lines 1-5) in blues, non-tax sources in golds and browns
 const TAX_SHADES = ["#08306B","#08519C","#1F4E79","#2171B5","#2E75B6","#4292C6","#6BAED6","#9ECAE1","#C6DBEF"],
   NTX_SHADES = ["#5C4400","#7F5F00","#997300","#BF8F00","#D4A017","#E6B800","#F2CC4D","#F9E29C"];
 function taxColours(srcs){
   const t = srcs.filter(r => TAXC.includes(r.code)), n = srcs.filter(r => !TAXC.includes(r.code)), col = {};
   t.forEach((r, i) => col[r.code] = TAX_SHADES[i % TAX_SHADES.length]); n.forEach((r, i) => col[r.code] = NTX_SHADES[i % NTX_SHADES.length]);
-  return {ordered: t.concat(n), col};
+  return {ordered: n.concat(t), col};   // non-tax at the bottom of the stack, tax on top
 }
 const SRC_COLORS = ["#1F4E79","#2E75B6","#9DC3E6","#C00000","#FF7C80","#ED7D31","#F4B183","#7030A0","#B4A7D6","#548235","#A9D18E","#BF9000","#FFD966","#7F7F7F"];
 // year examined (YR) and comparison year (YC), set on the workbook's ASSUMPTIONS sheet. Dashboard texts are written
@@ -767,7 +767,11 @@ const hitCode = (e, ch) => { const el = ch.getElementsAtEventForMode(e, "point",
 const pickOpts = () => ({onClick: (e, els, ch) => { const dl = hlHit(e, ch, true, 8), c = dl != null ? null : hitCode(e, ch), di = dl != null ? dl : c ? null : hlHit(e, ch, true), id = ch.canvas.id;
     setTimeout(() => c ? pick(c) : di != null ? setHL(id, ch.data.datasets[di].label) : resetAll()); },
   onHover: (e, els, ch) => { e.native.target.style.cursor = hitCode(e, ch) || hlHit(e, ch, true) != null ? "pointer" : "default"; }});
-const pickLegend = (base) => Object.assign({}, base, {onClick: (e, item, lg) => { const d = lg.chart.data.datasets[item.datasetIndex], id = lg.chart.canvas.id;
+// stacked charts (sections 3 and 4): the legend lists the lines first, then the bars from the top of the stack down,
+// so the top legend item is the top segment (Chart.js stacks the datasets in order, the first at the bottom)
+const stackSort = (a, b, data) => { const ln = i => (data.datasets[i].type || "bar") === "line";
+  return ln(a.datasetIndex) !== ln(b.datasetIndex) ? (ln(a.datasetIndex) ? -1 : 1) : b.datasetIndex - a.datasetIndex; };
+const pickLegend = (base) => Object.assign({}, base, {labels: Object.assign({}, base.labels, {sort: stackSort}), onClick: (e, item, lg) => { const d = lg.chart.data.datasets[item.datasetIndex], id = lg.chart.canvas.id;
     setTimeout(() => d.code ? pick(d.code) : setHL(id, d.label)); },
   onHover: e => { e.native.target.style.cursor = "pointer"; }, onLeave: e => { e.native.target.style.cursor = "default"; }});
 const fade = hex => { const h = String(hex).replace("#", ""); if (h.length !== 6) return hex;
@@ -833,10 +837,10 @@ function drawCharts(){
   chart("c-stk", {data: {labels: lab, datasets: [{type: "line", label: T("2026 target, monthly phased", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", false), borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
       .concat(SC.ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: gate(ser(r.code, "m26")), backgroundColor: SC.col[r.code], stack: "s", order: 1}, v => fmt(v))))},
     options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
-      plugins: {legend: pickLegend({position: "right", labels: {boxWidth: 12, font: {size: 11}}}), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
+      plugins: {legend: pickLegend({position: "right", labels: {boxWidth: 12, padding: 7, font: {size: 11}}}), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
   // section 4: the sources, or the three groups (toggle above the section)
   const TC = GRP4 === 3 ? taxColours(srcs) : null;
-  const ordered = isAgg(GRP4) ? GSETS[GRP4].map(grpRow).filter(Boolean) : TC ? TC.ordered : SC.ordered, colOf = isAgg(GRP4) ? grpCol() : TC ? TC.col : SC.col;
+  const ordered = isAgg(GRP4) ? (GRP4 === 2 ? ["TNTX", "TTAX"] : GSETS[GRP4]).map(grpRow).filter(Boolean) : TC ? TC.ordered : SC.ordered, colOf = isAgg(GRP4) ? grpCol() : TC ? TC.col : SC.col;
   pickDs = mkPick(ordered);
   const labT = lab.concat([T("2025 collection", "Thực hiện 2025"), T("2026 target", "Dự toán 2026"), T("2026 estimate", "Ước cả năm 2026")]);
   const vals = r => gate(ser(r.code, "c26")).concat([r.actual25, r.target, r.est]);
