@@ -1237,7 +1237,8 @@ window.__makeReport = L => { const u = new Uint8Array(makeDocx(L)); let s = ""; 
 /* ---------- save a one-file snapshot ---------- */
 function saveHtml(){
   const json = JSON.stringify(DATA).replace(/</g, "\\u003c");
-  const page = PAGE_SRC.replace(/<script id="embedded-data">[\s\S]*?<\/script>/, () => '<script id="embedded-data">window.EMBEDDED_DATA = ' + json + ';<\/script>');
+  const page = PAGE_SRC.replace(/<script id="embedded-data">[\s\S]*?<\/script>/, () => '<script id="embedded-data">window.EMBEDDED_DATA = ' + json + ';<\/script>')
+    .replace(/^let LANG = "(en|vi)"/m, () => 'let LANG = "' + LANG + '"');   // the saved page opens in the language in use
   download(page, "CanTho_Revenue_Dashboard_T" + DATA.meta.asof + "-" + (DATA.meta.year || 2026) + ".html", "text/html");
 }
 
