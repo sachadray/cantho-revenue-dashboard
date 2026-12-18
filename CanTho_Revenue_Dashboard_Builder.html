@@ -22,6 +22,8 @@
   .kpi .l{font-size:12px;font-weight:bold;color:#4B5563}.kpi .v{font-size:28px;font-weight:bold;line-height:1.25}.kpi .s{font-size:11.5px;color:#4B5563}
   .card{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.12);overflow:hidden;display:flex;flex-direction:column}
   .card .q{background:var(--navy);color:#fff;padding:8px 12px;font-size:14px;font-weight:bold}
+  .card[data-cfig]:not(.cftop){cursor:pointer;transition:box-shadow .15s}.card[data-cfig]:not(.cftop):hover{box-shadow:0 2px 10px rgba(0,34,68,.28)}
+  .card[data-cfig] details{cursor:auto}.card.cftop .q,.card.cftop .big,.card.cftop .chip{cursor:pointer}
   .card .a span{white-space:nowrap}
   .stable th:focus-visible,.btn:focus-visible{outline:3px solid #0071BC;outline-offset:2px}
   .card .a{color:#fff;font-size:19px;font-weight:bold;padding:10px 10px;text-align:center;line-height:1.3;height:70px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -177,8 +179,8 @@ const PAGE_SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 let LANG = "en", DATA = null, CHARTS = [];
 let SEL = null;   // revenue source picked by a click in sections 1, 3, 4 or 5 (highlighted, with its values shown); null = default view
 let HL = null;    // {id, ds}: one series of one chart picked by a click (the others fade, its values shown); null = default view
-let GRP4 = 0, GRP5 = 0;   // sections 4 and 5: 0 each source, 1 discretionary / private / other groups, 2 total tax / non-tax,
-// 3 (section 4 only) each source, coloured and listed as tax or non-tax
+let GRP4 = 3, GRP5 = 0;   // sections 4 and 5: 0 each source (discretionary / private colours), 1 discretionary / private / other groups, 2 total tax / non-tax,
+// 3 (section 4 only, its default) each source, coloured and listed as tax or non-tax
 const C = {navy:"#002244",blue:"#0071BC",orange:"#E07B39",grey:"#A6A6A6",green:"#2E8B57",red:"#C0392B",amber:"#E6A100",disc:"#C55A11",priv:"#1F4E79",oth:"#A6A6A6"};
 // one colour per revenue source, DOF report order (same as the Excel chart)
 const GROUP_SHADES = {DISC: ["#7F3B08","#B35806","#C55A11","#E08214","#F1A340","#FDB863","#FEE0B6"], PRIV: ["#08306B","#1F4E79","#2E75B6","#6BAED6","#BDD7EE"], OTH: ["#595959","#BFBFBF"]};
@@ -190,12 +192,13 @@ function srcColours(srcs){
     col[r.code] = r.code === "LOT" ? LOTTERY_COL : sh[used[g]++ % sh.length]; });
   return {ordered, col};
 }
-// section 4, view "Tax / non-tax": each source, tax sources (lines 1-5) in blues, non-tax sources in golds and browns
+// the default colours of the sources (sections 3 and 4, view "Tax / non-tax"): tax sources (lines 1-5) in blues,
+// non-tax sources (lines 6-13) in the oranges and browns of the discretionary group
 const TAX_SHADES = ["#08306B","#08519C","#1F4E79","#2171B5","#2E75B6","#4292C6","#6BAED6","#9ECAE1","#C6DBEF"],
-  NTX_SHADES = ["#5C4400","#7F5F00","#997300","#BF8F00","#D4A017","#E6B800","#F2CC4D","#F9E29C"];
+  NTX_SHADES = GROUP_SHADES.DISC.filter(c => c !== "#FEE0B6");   // the discretionary palette; lottery keeps its strong orange
 function taxColours(srcs){
   const t = srcs.filter(r => TAXC.includes(r.code)), n = srcs.filter(r => !TAXC.includes(r.code)), col = {};
-  t.forEach((r, i) => col[r.code] = TAX_SHADES[i % TAX_SHADES.length]); n.forEach((r, i) => col[r.code] = NTX_SHADES[i % NTX_SHADES.length]);
+  t.forEach((r, i) => col[r.code] = TAX_SHADES[i % TAX_SHADES.length]); let k = 0; n.forEach(r => col[r.code] = r.code === "LOT" ? LOTTERY_COL : NTX_SHADES[k++ % NTX_SHADES.length]);
   return {ordered: n.concat(t), col};   // non-tax at the bottom of the stack, tax on top
 }
 const SRC_COLORS = ["#1F4E79","#2E75B6","#9DC3E6","#C00000","#FF7C80","#ED7D31","#F4B183","#7030A0","#B4A7D6","#548235","#A9D18E","#BF9000","#FFD966","#7F7F7F"];
@@ -273,12 +276,14 @@ const GSETS = {1: ["DISC", "PRIV", "OTH"], 2: ["TTAX", "TNTX"]};
 const TAXC = ["SOEC", "SOEL", "FIE", "VAT", "EXC", "CIT", "RES", "PIT", "EPT"];
 const GLBL = {TTAX: ["Tax (lines 1–5)", "Thuế (dòng 1–5)"], TNTX: ["Non-tax (lines 6–13)", "Ngoài thuế (dòng 6–13)"]};
 const grpRow = c => { const r = row(c), n = GLBL[c]; return r && n ? Object.assign({}, r, {short_en: n[0], short_vi: n[1]}) : r; };
-const grpCol = () => ({DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F", TTAX: "#2E75B6", TNTX: "#BF8F00"});
-const VIEWS = () => ({0: T1("Each source", "Từng nguồn thu"), 1: T1("Discretionary / private split", "Chủ động / tư nhân"), 3: T1("Tax / non-tax", "Thuế / ngoài thuế"), 2: T1("Total tax / non-tax", "Tổng thuế / ngoài thuế")});
-// section 4 (and the Q4 window): four views; section 5: three (by source, the tax / non-tax colouring does not apply)
-const MODES = sec => sec === 4 ? [0, 1, 3, 2] : [0, 1, 2];
+const grpCol = () => ({DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F", TTAX: "#2E75B6", TNTX: C.disc});
+const VIEWS = sec => ({0: sec === 4 ? T1("Discretionary / private", "Chủ động / tư nhân") : T1("Each source", "Từng nguồn thu"),
+  1: T1("Total discretionary / private", "Tổng chủ động / tư nhân"), 3: T1("Tax / non-tax", "Thuế / ngoài thuế"), 2: T1("Total tax / non-tax", "Tổng thuế / ngoài thuế")});
+// section 4 (and the Q4 window): four views, tax / non-tax first (the default); section 5: three (the colouring of the
+// sources does not apply there)
+const MODES = sec => sec === 4 ? [3, 2, 0, 1] : [0, 2, 1];
 const isAgg = g => g === 1 || g === 2;   // views drawn as group totals
-const tglHtml = (sec, cur) => `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}">` + MODES(sec).map(v => `<button class="btn${cur === v ? " sel" : ""}" data-tgl="${sec}" data-v="${v}" aria-pressed="${cur === v}">${VIEWS()[v]}</button>`).join("") + `</div>`;
+const tglHtml = (sec, cur) => `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}">` + MODES(sec).map(v => `<button class="btn${cur === v ? " sel" : ""}" data-tgl="${sec}" data-v="${v}" aria-pressed="${cur === v}">${VIEWS(sec)[v]}</button>`).join("") + `</div>`;
 // on the dashboard, section 5 can instead show the total and the groups, or the tax / non-tax split
 const smView = () => GRP5 ? [row("TOTAL")].concat(GSETS[GRP5].map(c => asMemo(row(c)))).filter(Boolean) : smList();
 const sources = () => DATA.summary.filter(r => !["DISC", "PRIV", "OTH", "TOTAL"].includes(r.code));
@@ -538,9 +543,12 @@ function render(){
       // a fourth source and more: "+N" next to the third, so the three lines stay
       return i === 2 && under.length > 3 ? `<div class="ln">${c}<span class="mini bad" title="${under.slice(3).map(shortC).join(", ")}">+${under.length - 3}</span></div>` : c; }).join("")}${!under.length ? `<span class="mini good">${T1("none below target", "không có nguồn hụt")}</span>` : ""}</div>`;
   const mDev = tot.m26_last / mTgt - 1;
-  const card = (q, full, big, bigCol, ch, viz, line, det) => `<div class="card">
+  // the whole card opens its figure (Q1-Q4), Q5's top part (title, number, label) the left chart of section 2; Details and
+  // the source links of Q5 keep their own action
+  const CFIG = {Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa", Q5: "c-fan"};
+  const card = (q, full, big, bigCol, ch, viz, line, det) => `<div class="card${q === "Q5" ? " cftop" : ""}" data-cfig="${CFIG[q]}">
     <div class="q" title="${Y(T(full[0], full[1]))}">${q} · ${T(full[2], full[3])}</div>
-    <div class="big" style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : " figlink"}"${q === "Q5" ? "" : ` data-fig="${({Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa"})[q]}" role="button" tabindex="0" title="${T1("Click to see the full chart", "Bấm để xem biểu đồ đầy đủ")}"`}>${viz}</div>
+    <div class="big"${q === "Q5" ? ` role="button" tabindex="0" title="${T1("Click to see the full-year estimate by month of data", "Bấm để xem ước cả năm theo tháng số liệu")}"` : ""} style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : " figlink"}"${q === "Q5" ? "" : ` data-fig="${({Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa"})[q]}" role="button" tabindex="0" title="${T1("Click to see the full chart", "Bấm để xem biểu đồ đầy đủ")}"`}>${viz}</div>
     <div class="one">${line}</div>
     <details><summary>${T("Details", "Chi tiết")}</summary><div class="fq">${T(full[0], full[1])}</div><ul>${det}</ul></details></div>`;
   const q1Col = q1 === 3 ? BAD : GOOD;
@@ -600,17 +608,17 @@ function render(){
       ["Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng"]],
     1: [["Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
       ["Cumulative 2026 collection of discretionary (orange), private-sector (blue) and other (grey) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 của nguồn chủ động (cam), khu vực tư nhân (xanh) và khác (xám), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng"]],
-    3: [["Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (gold) (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (vàng) (% tổng thu)"],
-      ["Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (gold), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (vàng), tỷ đồng"]],
+    3: [["Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (orange) (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (cam) (% tổng thu)"],
+      ["Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (orange), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (cam), tỷ đồng"]],
     2: [["Share of tax and non-tax revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng thu từ thuế và thu ngoài thuế trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
-      ["Cumulative 2026 collection of tax (blue) and non-tax (gold) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 từ thuế (xanh) và ngoài thuế (vàng), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng"]]}[GRP4];
+      ["Cumulative 2026 collection of tax (blue) and non-tax (orange) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 từ thuế (xanh) và ngoài thuế (cam), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng"]]}[GRP4];
   const gc = grpCol(), nst = memNm;
   const memb = GRP4 >= 2 ? `<div style="background:${gc.TTAX}"><b>${T("Tax (lines 1–5)", "Thuế (dòng 1–5)")}</b>: ${srcs.filter(r => TAXC.includes(r.code)).map(nst).join(", ")}</div>
     <div style="background:${gc.TNTX}"><b>${T("Non-tax (lines 6–13)", "Ngoài thuế (dòng 6–13)")}</b>: ${srcs.filter(r => !TAXC.includes(r.code)).map(nst).join(", ")}</div>`
     : `<div style="background:${C.disc}"><b>${T("Discretionary", "Chủ động")}</b>: ${mem("DISC")}</div>
     <div style="background:${C.priv}"><b>${T("Private sector", "Khu vực tư nhân")}</b>: ${mem("PRIV")}</div>
     <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div>`;
-  h += SEC("4. Revenue mix by source: discretionary, private sector and other", "4. Cơ cấu thu theo nguồn: nguồn chủ động, khu vực tư nhân và khác") + tglHtml(4, GRP4) + `<div class="grid2">
+  h += SEC("4. Revenue mix by source: tax and non-tax, discretionary and private sector", "4. Cơ cấu thu theo nguồn: thuế và ngoài thuế, nguồn chủ động và khu vực tư nhân") + tglHtml(4, GRP4) + `<div class="grid2">
     ${panel("c-mixa", T4[0][0], T4[0][1], 380)}
     ${panel("c-mixm", T4[1][0], T4[1][1], 380)}</div>
     <div class="members">${memb}</div><div class="pickinfo" id="pick4">${pickInfo(4)}</div>`;
@@ -696,18 +704,23 @@ function wirePick(){
     p.onclick = () => pick(p.dataset.src);
     p.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(p.dataset.src); } }; });
   document.querySelectorAll(".pickinfo").forEach(pi => pi.onclick = e => { if (e.target.closest(".reset")) resetAll(); });
+  document.querySelectorAll(".card[data-cfig]").forEach(cd => cd.onclick = e => {
+    if (e.target.closest("details, .srclink")) return;
+    if (cd.classList.contains("cftop") && !e.target.closest(".q, .big, .chip")) return;
+    e.stopPropagation(); showFig(cd.dataset.cfig); });
+  document.querySelectorAll(".card.cftop .big").forEach(el => el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showFig(el.closest(".card").dataset.cfig); } });
   document.querySelectorAll(".figlink").forEach(el => { el.onclick = e => { e.stopPropagation(); showFig(el.dataset.fig); };
     el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showFig(el.dataset.fig); } }; });
   document.querySelectorAll(".srclink").forEach(el => { el.onclick = e => { e.stopPropagation(); e.preventDefault(); showSrc(el.dataset.src); };
     el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showSrc(el.dataset.src); } }; });
   document.querySelectorAll(".tgl button").forEach(b => b.onclick = () => {
-    const v = Number(b.dataset.v) || 0; if (b.dataset.tgl === "4") GRP4 = v; else GRP5 = v;
+    const v = Number(b.dataset.v); if (b.dataset.tgl === "4") GRP4 = v; else GRP5 = v;
     SEL = null; HL = null; const y = window.scrollY; render(); window.scrollTo(0, y); });
 }
 // a click anywhere else on the page (not on a chart, a picked chart, a toggle or a button): back to the default view
 document.addEventListener("click", e => {
   if (!SEL && !HL) return;
-  if (e.target.closest("canvas, .sm[data-src], .pickinfo, .tgl, #srcmodal, .srclink, .figlink, button, summary, th, a, input")) return;
+  if (e.target.closest("canvas, .sm[data-src], .pickinfo, .tgl, #srcmodal, .srclink, .figlink, .card[data-cfig], button, summary, th, a, input")) return;
   resetAll();
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (MODAL) closeSrc(); else resetAll(); } });
@@ -737,21 +750,21 @@ function showSrc(code){
 }
 // the configuration of one dashboard chart in the default view (grp4: section 4 by group)
 function cfgOf(id, grp4){
-  const keep = [SEL, HL, GRP4, GRP5]; SEL = null; HL = null; GRP4 = Number(grp4) || 0; SINK = {};
+  const keep = [SEL, HL, GRP4, GRP5]; SEL = null; HL = null; GRP4 = grp4 == null ? 3 : Number(grp4); SINK = {};
   try { drawCharts(); return SINK[id]; } finally { SINK = null; [SEL, HL, GRP4, GRP5] = keep; }
 }
 const panelTitle = id => { const c = document.getElementById(id), h = c && c.closest(".panel").querySelector("h3"); return h ? h.innerHTML : ""; };
 // Q1-Q4: a click on the small picture opens the full figure (Q1: total domestic revenue as in section 5, Q2: section 1 left,
-// Q3: section 3, Q4: section 4 left, with its toggle)
+// Q3: section 3, Q4: section 4 left, with its toggle, Q5: section 2 left)
 function showFig(f, grp){
   if (f === "TOTAL") return showSrc("TOTAL");
   if (f !== "c-mixa") return openModal(panelTitle(f), "", cfgOf(f), f === "c-stk" || f === "c-ou" ? 470 : 400);
-  grp = grp == null ? GRP4 : Number(grp) || 0;
+  grp = grp == null ? GRP4 : Number(grp);
   const title = {0: T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"),
     1: T1("Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"),
     2: T1("Share of tax and non-tax revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng thu từ thuế và thu ngoài thuế trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"),
-    3: T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (gold) (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (vàng) (% tổng thu)")}[grp];
-  const tg = `<div class="tgl" style="margin:6px 0 4px">` + MODES(4).map(v => `<button class="btn${grp === v ? " sel" : ""}" data-m="${v}">${VIEWS()[v]}</button>`).join("") + `</div>`;
+    3: T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (orange) (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (cam) (% tổng thu)")}[grp];
+  const tg = `<div class="tgl" style="margin:6px 0 4px">` + MODES(4).map(v => `<button class="btn${grp === v ? " sel" : ""}" data-m="${v}">${VIEWS(4)[v]}</button>`).join("") + `</div>`;
   const box = openModal(title, "", cfgOf("c-mixa", grp), 470, tg);
   box.querySelectorAll("[data-m]").forEach(b => b.onclick = e => { e.stopPropagation(); showFig("c-mixa", Number(b.dataset.m)); });
 }
@@ -833,19 +846,19 @@ function drawCharts(){
     {label: T("2026 cumulative", "Lũy kế 2026"), data: gate(ser("TOTAL", "c26")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 3, pointRadius: 3},
     {label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true), borderColor: C.orange, borderDash: [6, 4], pointRadius: 0, borderWidth: 2},
     {label: T("2025 cumulative", "Lũy kế 2025"), data: ser("TOTAL", "c25"), borderColor: C.grey, pointRadius: 0, borderWidth: 2}]}, options: {scales: {y: yfmt}}});
-  const SC = srcColours(srcs);
+  const SC = srcColours(srcs), TX0 = taxColours(srcs);   // SC: discretionary / private colours (section 4 view); TX0: the default
   // a source picked: the others fade, the picked one shows every value (room left above the bars for the labels)
   const mkPick = list => { const on = list.some(r => r.code === SEL);
     const f = (r, base, lblSel) => !on ? base : r.code === SEL ? Object.assign(base, {lbl: lblSel, lblSel: true, lblIn: false, borderColor: "#111", borderWidth: 1.5})
       : Object.assign(base, {backgroundColor: fade(base.backgroundColor), lbl: null});
     f.pad = on ? {layout: {padding: {top: 42}}} : {}; return f; };
-  let pickDs = mkPick(SC.ordered);
+  let pickDs = mkPick(TX0.ordered);
   chart("c-stk", {data: {labels: lab, datasets: [{type: "line", label: T("2026 target, monthly phased", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", false), borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
-      .concat(SC.ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: gate(ser(r.code, "m26")), backgroundColor: SC.col[r.code], stack: "s", order: 1}, v => fmt(v))))},
+      .concat(TX0.ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: gate(ser(r.code, "m26")), backgroundColor: TX0.col[r.code], stack: "s", order: 1}, v => fmt(v))))},
     options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
       plugins: {legend: pickLegend({position: "right", labels: {boxWidth: 12, padding: 7, font: {size: 11}}}), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
   // section 4: the sources, or the three groups (toggle above the section)
-  const TC = GRP4 === 3 ? taxColours(srcs) : null;
+  const TC = GRP4 === 3 ? TX0 : null;
   const ordered = isAgg(GRP4) ? (GRP4 === 2 ? ["TNTX", "TTAX"] : GSETS[GRP4]).map(grpRow).filter(Boolean) : TC ? TC.ordered : SC.ordered, colOf = isAgg(GRP4) ? grpCol() : TC ? TC.col : SC.col;
   pickDs = mkPick(ordered);
   const labT = lab.concat([T("2025 collection", "Thực hiện 2025"), T("2026 target", "Dự toán 2026"), T("2026 estimate", "Ước cả năm 2026")]);
@@ -998,16 +1011,6 @@ function reportXml(L){
   const top3 = leaders(srcs, r => low(sname(r))).slice(0, 3).map(x => Object.assign(x, {name: x.land ? S("land revenue (land use levy, land rental and other land)", "thu từ đất (tiền sử dụng đất, thuê đất và thu khác về đất)") : x.name}));
   b += para(S(`The largest revenue sources in ${ytdLabel} were ${top3.map(r => `${r.name} (VND ${bn(r.ytd26)} billion, ${p0(r.share)} of domestic revenue)`).reduce((acc, x, i, arr) => acc + (i === 0 ? "" : i === arr.length - 1 ? " and " : "; ") + x, "")}; together they account for ${p0(top3.reduce((s, r) => s + r.share, 0))} of collection.`,
     `Các nguồn thu lớn nhất ${a} tháng là ${top3.map(r => `${r.name} (${bn(r.ytd26)} tỷ đồng, chiếm ${p0(r.share)} tổng thu nội địa)`).reduce((acc, x, i, arr) => acc + (i === 0 ? "" : i === arr.length - 1 ? " và " : "; ") + x, "")}; cộng lại chiếm ${p0(top3.reduce((s, r) => s + r.share, 0))} số thu.`));
-  b += para(S(`Discretionary sources (${mem("DISC")}) collected VND ${bn(D.ytd26)} billion, ${p0(D.share_ytd26)} of domestic revenue (same period of ${yc}: ${p0(D.share_ytd25)}; target: ${p0(D.share_target)}). Their full-year estimate is VND ${bn(D.est)} billion, ${p2(D.est / D.target)} of target.`,
-    `Các nguồn thu chủ động (${mem("DISC")}) ${a} tháng thu ${bn(D.ytd26)} tỷ đồng, chiếm ${p0(D.share_ytd26)} tổng thu nội địa (cùng kỳ năm ${yc}: ${p0(D.share_ytd25)}; dự toán: ${p0(D.share_target)}); ước cả năm đạt ${bn(D.est)} tỷ đồng, bằng ${p2(D.est / D.target)} dự toán.`));
-  b += para(S(`Private-sector sources (${mem("PRIV")}) collected VND ${bn(P.ytd26)} billion, ${p0(P.share_ytd26)} of domestic revenue (same period of ${yc}: ${p0(P.share_ytd25)}). Their full-year estimate is VND ${bn(P.est)} billion, ${p2(P.est / P.target)} of target.`,
-    `Khu vực tư nhân (${mem("PRIV")}) thu ${bn(P.ytd26)} tỷ đồng, chiếm ${p0(P.share_ytd26)} tổng thu nội địa (cùng kỳ năm ${yc}: ${p0(P.share_ytd25)}); ước cả năm đạt ${bn(P.est)} tỷ đồng, bằng ${p2(P.est / P.target)} dự toán.`));
-  b += para(run(S(`Discretionary sources account for ${p0(D.share_ytd26)} of collection and private-sector sources for ${p0(P.share_ytd26)}; other sources ${p0(O0.share_ytd26)}. Against their targets: discretionary ${D.vs_target >= 0 ? "+" : ""}${nf(D.vs_target * 100, 0, L)}%, private sector ${P.vs_target >= 0 ? "+" : ""}${nf(P.vs_target * 100, 0, L)}%.`,
-    `Nguồn thu chủ động chiếm ${p0(D.share_ytd26)} số thu, khu vực tư nhân ${p0(P.share_ytd26)}, các nguồn khác ${p0(O0.share_ytd26)}. So với dự toán: nguồn thu chủ động ${D.vs_target >= 0 ? "+" : ""}${nf(D.vs_target * 100, 0, L)}%, khu vực tư nhân ${P.vs_target >= 0 ? "+" : ""}${nf(P.vs_target * 100, 0, L)}%.`), {i: true}));
-  b += fig("c-mixa", `Share of each source in cumulative ${yr} collection, ${yc} collection, the ${yr} target and the ${yr} estimate: discretionary (orange), private sector (blue), other (grey), % of total`,
-    `Tỷ trọng từng nguồn trong thu lũy kế ${yr}, thực hiện ${yc}, dự toán ${yr} và ước cả năm ${yr}: nguồn thu chủ động (cam), khu vực tư nhân (xanh), khác (xám), % tổng thu`);
-  b += fig("c-mixm", `Cumulative ${yr} collection by source, with ${yc} collection, the ${yr} target and the ${yr} estimate (VND billion)`,
-    `Thu lũy kế năm ${yr} theo nguồn, thực hiện ${yc}, dự toán ${yr} và ước cả năm ${yr} (tỷ đồng)`);
   // tax (budget revenue lines 1-5) and non-tax (lines 6-13) revenue, as in section 4 of the dashboard
   const TX = row("TTAX"), NX = row("TNTX");
   if (TX && NX && TX.target != null){
@@ -1016,9 +1019,19 @@ function reportXml(L){
       `Thu từ thuế (dòng thu ngân sách 1–5: thuế do DNNN, khu vực ĐTNN và ngoài quốc doanh nộp, thuế TNCN và thuế bảo vệ môi trường) ${a} tháng thu ${bn(TX.ytd26)} tỷ đồng, chiếm ${p0(sh(TX, "ytd26", tot.ytd26))} tổng thu nội địa (cùng kỳ năm ${yc}: ${p0(sh(TX, "ytd25", tot.ytd25))}; dự toán: ${p0(sh(TX, "target", tot.target))}); ước cả năm đạt ${bn(TX.est)} tỷ đồng, bằng ${p2(TX.est / TX.target)} dự toán.`));
     b += para(S(`Non-tax revenue (lines 6–13: fees and charges, land, lottery, other revenue and returns on State capital) collected VND ${bn(NX.ytd26)} billion, ${p0(sh(NX, "ytd26", tot.ytd26))} of domestic revenue (same period of ${yc}: ${p0(sh(NX, "ytd25", tot.ytd25))}; target: ${p0(sh(NX, "target", tot.target))}). Its full-year estimate is VND ${bn(NX.est)} billion, ${p2(NX.est / NX.target)} of target. Against their targets: tax revenue ${pt(TX.vs_target)}, non-tax revenue ${pt(NX.vs_target)}.`,
       `Thu ngoài thuế (dòng 6–13: phí, lệ phí, thu từ đất, xổ số, thu khác và thu hồi vốn nhà nước) thu ${bn(NX.ytd26)} tỷ đồng, chiếm ${p0(sh(NX, "ytd26", tot.ytd26))} tổng thu nội địa (cùng kỳ năm ${yc}: ${p0(sh(NX, "ytd25", tot.ytd25))}; dự toán: ${p0(sh(NX, "target", tot.target))}); ước cả năm đạt ${bn(NX.est)} tỷ đồng, bằng ${p2(NX.est / NX.target)} dự toán. So với dự toán: thu từ thuế ${pt(TX.vs_target)}, thu ngoài thuế ${pt(NX.vs_target)}.`));
-    b += fig("c-mixt", `Share of tax and non-tax revenue in cumulative ${yr} collection, ${yc} collection, the ${yr} target and the ${yr} estimate (% of total)`,
-      `Tỷ trọng thu từ thuế và thu ngoài thuế trong thu lũy kế ${yr}, thực hiện ${yc}, dự toán ${yr} và ước cả năm ${yr} (% tổng thu)`);
   }
+  b += fig("c-mixa", `Share of each source in cumulative ${yr} collection, ${yc} collection, the ${yr} target and the ${yr} estimate: tax (blue) and non-tax (orange) sources, % of total`,
+    `Tỷ trọng từng nguồn trong thu lũy kế ${yr}, thực hiện ${yc}, dự toán ${yr} và ước cả năm ${yr}: nguồn thu từ thuế (xanh) và ngoài thuế (cam), % tổng thu`);
+  b += fig("c-mixm", `Cumulative ${yr} collection by source, with ${yc} collection, the ${yr} target and the ${yr} estimate: tax (blue) and non-tax (orange) sources (VND billion)`,
+    `Thu lũy kế năm ${yr} theo nguồn, thực hiện ${yc}, dự toán ${yr} và ước cả năm ${yr}: nguồn thu từ thuế (xanh) và ngoài thuế (cam) (tỷ đồng)`);
+  b += para(S(`Discretionary sources (${mem("DISC")}) collected VND ${bn(D.ytd26)} billion, ${p0(D.share_ytd26)} of domestic revenue (same period of ${yc}: ${p0(D.share_ytd25)}; target: ${p0(D.share_target)}). Their full-year estimate is VND ${bn(D.est)} billion, ${p2(D.est / D.target)} of target.`,
+    `Các nguồn thu chủ động (${mem("DISC")}) ${a} tháng thu ${bn(D.ytd26)} tỷ đồng, chiếm ${p0(D.share_ytd26)} tổng thu nội địa (cùng kỳ năm ${yc}: ${p0(D.share_ytd25)}; dự toán: ${p0(D.share_target)}); ước cả năm đạt ${bn(D.est)} tỷ đồng, bằng ${p2(D.est / D.target)} dự toán.`));
+  b += para(S(`Private-sector sources (${mem("PRIV")}) collected VND ${bn(P.ytd26)} billion, ${p0(P.share_ytd26)} of domestic revenue (same period of ${yc}: ${p0(P.share_ytd25)}). Their full-year estimate is VND ${bn(P.est)} billion, ${p2(P.est / P.target)} of target.`,
+    `Khu vực tư nhân (${mem("PRIV")}) thu ${bn(P.ytd26)} tỷ đồng, chiếm ${p0(P.share_ytd26)} tổng thu nội địa (cùng kỳ năm ${yc}: ${p0(P.share_ytd25)}); ước cả năm đạt ${bn(P.est)} tỷ đồng, bằng ${p2(P.est / P.target)} dự toán.`));
+  b += para(run(S(`Discretionary sources account for ${p0(D.share_ytd26)} of collection and private-sector sources for ${p0(P.share_ytd26)}; other sources ${p0(O0.share_ytd26)}. Against their targets: discretionary ${D.vs_target >= 0 ? "+" : ""}${nf(D.vs_target * 100, 0, L)}%, private sector ${P.vs_target >= 0 ? "+" : ""}${nf(P.vs_target * 100, 0, L)}%.`,
+    `Nguồn thu chủ động chiếm ${p0(D.share_ytd26)} số thu, khu vực tư nhân ${p0(P.share_ytd26)}, các nguồn khác ${p0(O0.share_ytd26)}. So với dự toán: nguồn thu chủ động ${D.vs_target >= 0 ? "+" : ""}${nf(D.vs_target * 100, 0, L)}%, khu vực tư nhân ${P.vs_target >= 0 ? "+" : ""}${nf(P.vs_target * 100, 0, L)}%.`), {i: true}));
+  b += fig("c-mixg", `Share of discretionary, private-sector and other revenue in cumulative ${yr} collection, ${yc} collection, the ${yr} target and the ${yr} estimate (% of total)`,
+    `Tỷ trọng nguồn thu chủ động, khu vực tư nhân và khác trong thu lũy kế ${yr}, thực hiện ${yc}, dự toán ${yr} và ước cả năm ${yr} (% tổng thu)`);
   // Q5 sources
   b += H2(S("5. Which revenue sources need attention?", "5. Các nguồn thu cần lưu ý"));
   const by = srcs.slice().sort((x, y) => (x.dev_bn || 0) - (y.dev_bn || 0)), U = by.filter(r => r.flag === "▼"), O = by.filter(r => r.flag === "▲").reverse(), K = by.filter(r => r.flag === "●");
@@ -1101,12 +1114,12 @@ function reportXml(L){
 
 /* ---------- charts for the Word report: the dashboard charts, drawn off-screen in the report language ---------- */
 const REPORT_SIZES = {"c-top": [680, 330], "c-stk": [680, 360], "c-fan": [680, 300], "c-cum": [680, 290], "c-mon": [680, 300],
-  "c-mixa": [680, 380], "c-mixm": [680, 380], "c-mixt": [680, 320], "c-ou": [680, 380]};
+  "c-mixa": [680, 380], "c-mixm": [680, 380], "c-mixg": [680, 320], "c-ou": [680, 380]};
 const whiteBg = {id: "whiteBg", beforeDraw(ch){ const c = ch.ctx; c.save(); c.globalCompositeOperation = "destination-over"; c.fillStyle = "#fff"; c.fillRect(0, 0, ch.width, ch.height); c.restore(); }};
 function reportCharts(L){
-  const keep = [LANG, SEL, HL, GRP4, GRP5]; LANG = L; SINK = {}; SEL = null; HL = null; GRP4 = 0; GRP5 = 0;
+  const keep = [LANG, SEL, HL, GRP4, GRP5]; LANG = L; SINK = {}; SEL = null; HL = null; GRP4 = 3; GRP5 = 0;
   let cfgs;
-  try { drawCharts(); cfgs = SINK; SINK = {}; GRP4 = 2; drawCharts(); cfgs["c-mixt"] = SINK["c-mixa"]; }   // c-mixt: tax / non-tax shares
+  try { drawCharts(); cfgs = SINK; SINK = {}; GRP4 = 1; drawCharts(); cfgs["c-mixg"] = SINK["c-mixa"]; }   // c-mixg: discretionary / private / other shares
   finally { [LANG, SEL, HL, GRP4, GRP5] = keep; }
   SINK = null;
   const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-20000px;top:0;";
