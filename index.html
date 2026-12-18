@@ -276,7 +276,7 @@ const GSETS = {1: ["DISC", "PRIV", "OTH"], 2: ["TTAX", "TNTX"]};
 const TAXC = ["SOEC", "SOEL", "FIE", "VAT", "EXC", "CIT", "RES", "PIT", "EPT"];
 const GLBL = {TTAX: ["Tax (lines 1–5)", "Thuế (dòng 1–5)"], TNTX: ["Non-tax (lines 6–13)", "Ngoài thuế (dòng 6–13)"]};
 const grpRow = c => { const r = row(c), n = GLBL[c]; return r && n ? Object.assign({}, r, {short_en: n[0], short_vi: n[1]}) : r; };
-const grpCol = () => ({DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F", TTAX: "#2E75B6", TNTX: C.disc});
+const grpCol = () => ({DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F", TTAX: C.priv, TNTX: C.disc});   // total tax in the blue of total private, total non-tax in the orange of total discretionary
 const VIEWS = sec => ({0: sec === 4 ? T1("Discretionary / private", "Chủ động / tư nhân") : T1("Each source", "Từng nguồn thu"),
   1: T1("Total discretionary / private", "Tổng chủ động / tư nhân"), 3: T1("Tax / non-tax", "Thuế / ngoài thuế"), 2: T1("Total tax / non-tax", "Tổng thuế / ngoài thuế")});
 // section 4 (and the Q4 window): four views, tax / non-tax first (the default); section 5: three (the colouring of the
@@ -529,15 +529,18 @@ function render(){
       return `<rect x="${x + bw * 0.22}" y="${34 - Hh(m26[k])}" width="${bw * 0.56}" height="${Hh(m26[k])}" fill="${last ? (ok ? GOOD : BAD) : "#9CA3AF"}"/>
       <line x1="${x + bw * 0.1}" x2="${x + bw * 0.9}" y1="${34 - Hh(ph[k])}" y2="${34 - Hh(ph[k])}" stroke="${C.orange}" stroke-width="2.5"/>
       <text x="${x + bw / 2}" y="45" font-size="9.5" fill="${last ? "#1F2933" : "#6B7280"}" font-weight="${last ? "bold" : "normal"}" text-anchor="middle">T${k + 1}</text>`; }).join("")}</svg>`;
-  // Q4: one stacked bar of the 2026 shares, the 2025 split marked above it
-  const sh = [[D.share_ytd26, C.disc], [P.share_ytd26, C.priv], [O.share_ytd26, C.oth]];
+  // Q4: tax / non-tax shares of collection so far (budget revenue lines 1-5 / 6-13): one stacked bar of the 2026 shares, the
+  // 2025 split marked on it; the discretionary / private split goes to Details
+  const TX = row("TTAX") || {}, NX = row("TNTX") || {}, shr = (r, k) => tot[k] ? (r[k] || 0) / tot[k] : 0;
+  const tx26 = shr(TX, "ytd26"), nx26 = shr(NX, "ytd26"), tx25 = shr(TX, "ytd25"), nx25 = shr(NX, "ytd25");
+  const sh = [[tx26, C.priv], [nx26, C.disc]];
   let xx = 6;
-  const vizQ4 = `<svg viewBox="0 0 ${svgW} 46" role="img" aria-label="${svgT("Shares of revenue: discretionary, private, other", "Tỷ trọng: chủ động, tư nhân, khác")}">
+  const vizQ4 = `<svg viewBox="0 0 ${svgW} 46" role="img" aria-label="${svgT("Shares of revenue: tax, non-tax", "Tỷ trọng: thuế, ngoài thuế")}">
     ${sh.map(([v, c]) => { const w = (svgW - 12) * v, r = `<rect x="${xx}" y="12" width="${w}" height="16" fill="${c}"/>`; xx += w; return r; }).join("")}
-    <line x1="${6 + (svgW - 12) * D.share_ytd25}" x2="${6 + (svgW - 12) * D.share_ytd25}" y1="6" y2="32" stroke="#1F2933" stroke-width="2"/>
-    <text x="6" y="42" font-size="10" fill="${C.disc}" font-weight="bold">${svgT("discretionary", "chủ động")}</text>
+    <line x1="${6 + (svgW - 12) * tx25}" x2="${6 + (svgW - 12) * tx25}" y1="6" y2="32" stroke="#1F2933" stroke-width="2"/>
+    <text x="6" y="42" font-size="10" fill="${C.priv}" font-weight="bold">${svgT("tax", "thuế")}</text>
     <text x="${svgW / 2}" y="42" font-size="10" fill="#1F2933" text-anchor="middle">${svgT("| 2025 split", "| tỷ lệ 2025")}</text>
-    <text x="${svgW - 6}" y="42" font-size="10" fill="${C.priv}" font-weight="bold" text-anchor="end">${svgT("private", "tư nhân")}</text></svg>`;
+    <text x="${svgW - 6}" y="42" font-size="10" fill="${C.disc}" font-weight="bold" text-anchor="end">${svgT("non-tax", "ngoài thuế")}</text></svg>`;
   // Q5: the sources below target as red chips
   const vizQ5 = `<div class="chips q5">${under.slice(0, 3).map((r, i) => { const c = `<span class="mini bad srclink" data-src="${r.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">▼ ${shortC(r)} ${sbn(r.dev_bn)} (${sgn(r.vs_target, 0)})</span>`;
       // a fourth source and more: "+N" next to the third, so the three lines stay
@@ -572,11 +575,11 @@ function render(){
        <li>T1–T${a}: ${sgn(tot.yoy)} ${T1("on 2025", "so cùng kỳ")} · <b>${sbn(tot.ytd_vs_phased)}</b> ${T1("bn vs the phased target", "tỷ so với dự toán phân bổ")}</li>
        <li>${T1("Bars: collected; orange: 2026 target, monthly phased", "Cột: số thu; vạch cam: dự toán 2026 phân bổ theo tháng")}</li>`) +
     card("Q4", ["Is revenue collection balanced across revenue sources?", "Thu ngân sách có cân đối giữa các nguồn thu?", "Revenue mix", "Cơ cấu thu"],
-      `${pct(D.share_ytd26, 0)}<small> / </small>${pct(P.share_ytd26, 0)}`, "#1F2933", chip(T("Discretionary / private", "Chủ động / tư nhân"), NEUTRAL), vizQ4,
+      `${pct(tx26, 0)}<small> / </small>${pct(nx26, 0)}`, "#1F2933", chip(T("Tax / non-tax", "Thuế / ngoài thuế"), NEUTRAL), vizQ4,
       top3.slice(0, 2).map(r => `${r.name} <b>${pct(r.share, 0)}</b> (${ppTxt(r.share - r.share25)})`).join(" · "),
-      `<li>${T1(`2025, same months: discretionary ${pct(D.share_ytd25, 0)} · private ${pct(P.share_ytd25, 0)}`, `Cùng kỳ 2025: chủ động ${pct(D.share_ytd25, 0)} · tư nhân ${pct(P.share_ytd25, 0)}`)}</li>
-       <li>${T1("Against their targets", "So với dự toán")}: ${T1("discretionary", "chủ động")} <b>${sgn(D.vs_target, 0)}</b> · ${T1("private", "tư nhân")} <b>${sgn(P.vs_target, 0)}</b></li>
-       <li>${T1(`Other sources: ${pct(O.share_ytd26, 0)} of revenue (2025: ${pct(O.share_ytd25, 0)})`, `Nguồn khác: ${pct(O.share_ytd26, 0)} số thu (2025: ${pct(O.share_ytd25, 0)})`)}</li>`) +
+      `<li>${T1(`Tax (lines 1–5) ${pct(tx26, 0)} · non-tax (lines 6–13) ${pct(nx26, 0)} of revenue so far; 2025, same months: tax ${pct(tx25, 0)} · non-tax ${pct(nx25, 0)}`, `Thuế (dòng 1–5) ${pct(tx26, 0)} · ngoài thuế (dòng 6–13) ${pct(nx26, 0)} số thu; cùng kỳ 2025: thuế ${pct(tx25, 0)} · ngoài thuế ${pct(nx25, 0)}`)}</li>
+       <li>${T1("Against their targets", "So với dự toán")}: ${T1("tax", "thuế")} <b>${sgn(TX.vs_target, 0)}</b> · ${T1("non-tax", "ngoài thuế")} <b>${sgn(NX.vs_target, 0)}</b></li>
+       <li>${T1(`Discretionary ${pct(D.share_ytd26, 0)} · private sector ${pct(P.share_ytd26, 0)} · other ${pct(O.share_ytd26, 0)} of revenue (2025: ${pct(D.share_ytd25, 0)} · ${pct(P.share_ytd25, 0)} · ${pct(O.share_ytd25, 0)}); against their targets: discretionary ${sgn(D.vs_target, 0)} · private ${sgn(P.vs_target, 0)}`, `Chủ động ${pct(D.share_ytd26, 0)} · tư nhân ${pct(P.share_ytd26, 0)} · khác ${pct(O.share_ytd26, 0)} số thu (2025: ${pct(D.share_ytd25, 0)} · ${pct(P.share_ytd25, 0)} · ${pct(O.share_ytd25, 0)}); so với dự toán: chủ động ${sgn(D.vs_target, 0)} · tư nhân ${sgn(P.vs_target, 0)}`)}</li>`) +
     card("Q5", ["Which revenue sources need attention?", "Nguồn thu nào cần lưu ý?", "Watch list", "Cần theo dõi"],
       String(under.length), A4c === WATCH ? "#B07A00" : A4c, chip(T(under.length === 1 ? "source below target" : "sources below target", "nguồn dưới dự toán"), A4c), vizQ5,
       best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `<span class="srclink" data-src="${best.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">${shortC(best)}</span> <b>${sbn(best.dev_bn)}</b> (${sgn(best.vs_target, 0)})` : "",
