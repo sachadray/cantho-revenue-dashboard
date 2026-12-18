@@ -548,7 +548,7 @@ function render(){
   const mDev = tot.m26_last / mTgt - 1;
   // the whole card opens its figure (Q1-Q4), Q5's top part (title, number, label) the left chart of section 2; Details and
   // the source links of Q5 keep their own action
-  const CFIG = {Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa", Q5: "c-fan"};
+  const CFIG = {Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa", Q5: "c-ou"};
   const card = (q, full, big, bigCol, ch, viz, line, det) => `<div class="card${q === "Q5" ? " cftop" : ""}" data-cfig="${CFIG[q]}">
     <div class="q" title="${Y(T(full[0], full[1]))}">${q} · ${T(full[2], full[3])}</div>
     <div class="big"${q === "Q5" ? ` role="button" tabindex="0" title="${T1("Click to see the full-year estimate by month of data", "Bấm để xem ước cả năm theo tháng số liệu")}"` : ""} style="color:${bigCol}">${big}</div>${ch}<div class="viz${q === "Q5" ? " keep q5" : " figlink"}"${q === "Q5" ? "" : ` data-fig="${({Q1: "TOTAL", Q2: "c-ou", Q3: "c-stk", Q4: "c-mixa"})[q]}" role="button" tabindex="0" title="${T1("Click to see the full chart", "Bấm để xem biểu đồ đầy đủ")}"`}>${viz}</div>
