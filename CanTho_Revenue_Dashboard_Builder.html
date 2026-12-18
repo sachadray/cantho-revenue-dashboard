@@ -481,7 +481,7 @@ function render(){
   const srcs = sources(), byDev = srcs.slice().sort((x, y) => (y.dev_bn || 0) - (x.dev_bn || 0));
   const nAhead = Number(m.n_ahead), top3 = leaders(srcs).slice(0, 3);
   const aboveAnnual = srcs.filter(r => r.ytd26 > r.target);
-  const under = byDev.filter(r => r.flag === "▼").reverse(), below = byDev.filter(r => r.dev_bn < 0).reverse(), over = byDev.filter(r => r.flag === "▲");
+  const under = byDev.filter(r => r.flag === "▼").reverse(), over = byDev.filter(r => r.flag === "▲");
   const best = byDev[0], worst = byDev[byDev.length - 1];
   const mTgt = phased("TOTAL", false)[a - 1];
   const AM = tot.m26_last >= mTgt ? [T(`${MEN[a - 1]} collection above target`, `Thu tháng ${a} vượt dự toán`), C.blue]
@@ -583,7 +583,7 @@ function render(){
     card("Q5", ["Which revenue sources need attention?", "Nguồn thu nào cần lưu ý?", "Watch list", "Cần theo dõi"],
       String(under.length), A4c === WATCH ? "#B07A00" : A4c, chip(T(under.length === 1 ? "source below target" : "sources below target", "nguồn dưới dự toán"), A4c), vizQ5,
       best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `<span class="srclink" data-src="${best.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">${shortC(best)}</span> <b>${sbn(best.dev_bn)}</b> (${sgn(best.vs_target, 0)})` : "",
-      `<li class="neg">▼ ${T1("Below target", "Dưới dự toán")}: <span style="color:#1F2937">${below.map(itemL).join(" · ") || "–"}</span>${below.length > under.length ? ` <span style="color:#6B7280">(${T1(`${under.length} more than ${pct(m.flag_thr, 0)} below`, `${under.length} nguồn thấp hơn quá ${pct(m.flag_thr, 0)}`)})</span>` : ""}</li>
+      `<li class="neg">▼ ${T1("Below target", "Dưới dự toán")}: <span style="color:#1F2937">${under.map(itemL).join(" · ") || "–"}</span></li>
        <li class="pos">▲ ${T1("Most above target", "Vượt nhiều nhất")}: <span style="color:#1F2937">${over.slice(0, 3).map(itemL).join(" · ") || "–"}</span></li>
        <li>${T1(`Rule: full-year estimate vs target beyond ±${pct(m.flag_thr, 0)}`, `Quy tắc: ước cả năm lệch dự toán quá ±${pct(m.flag_thr, 0)}`)}</li>`) +
     `</div>`;
