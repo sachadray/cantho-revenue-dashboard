@@ -524,8 +524,8 @@ function render(){
     <rect x="6" y="15" width="${X(tot.ytd26) - 6}" height="13" rx="3" fill="${C.navy}"/>
     <line x1="${X(tot.est)}" x2="${X(tot.est)}" y1="12" y2="32" stroke="${C.blue}" stroke-width="3"/>
     <line x1="${X(tot.target)}" x2="${X(tot.target)}" y1="11" y2="34" stroke="${C.red}" stroke-width="2.5" stroke-dasharray="4 2"/>
-    <text x="6" y="44" font-size="10" fill="#4B5563"><tspan fill="${C.navy}" font-weight="bold">${svgT("collected", "đã thu")}</tspan> ${fmt(tot.ytd26)} ${svgT(`(Jan – ${MEN[asof() - 1]})`, `(T1–T${asof()})`)}</text>
-    <text x="${svgW - 6}" y="44" font-size="10" fill="${C.blue}" text-anchor="end">| ${svgT("estimate", "ước")}</text></svg>`;
+    <text x="6" y="44" font-size="10" fill="#4B5563"><tspan fill="${C.navy}" font-weight="bold">${svgT("collected", "đã thu")}</tspan> ${fmt(tot.ytd26)} ${asof() === 1 ? svgT("(Jan)", "(T1)") : svgT(`(Jan – ${MEN[asof() - 1]})`, `(T1–T${asof()})`)}</text>
+    <text x="${svgW - 6}" y="44" font-size="10" fill="${C.blue}" text-anchor="end">${svgT("estimate", "ước")}</text></svg>`;
   // Q2: two signed bars – so far against the phased target, expected for the year
   // lottery and land revenue are earmarked for public investment: split the expected extra revenue between them and the rest
   const EARMARK = ["LOT", "LUL", "LRN", "LOTH"], devPI = srcs.filter(r => EARMARK.includes(r.code)).reduce((x, r) => x + (r.dev_bn || 0), 0), devRest = tot.dev_bn - devPI;
@@ -853,12 +853,17 @@ function drawCharts(){
     {type: "line", label: T("2026 target, monthly phased", "Dự toán 2026, phân bổ theo tháng"), data: phased("TOTAL", false), borderColor: C.orange, backgroundColor: C.orange, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0},
     {type: "bar", label: T("2026 monthly", "Thu tháng 2026"), data: gate(ser("TOTAL", "m26")), backgroundColor: C.navy, order: 1},
     {type: "bar", label: T("2025 monthly", "Thu tháng 2025"), data: ser("TOTAL", "m25"), backgroundColor: C.grey, order: 1}]}, options: {scales: {y: yfmt}}});
+  // the range is a shaded band between the low and high lines; with one month of data a band has no width,
+  // so the range is then a floating bar (low to high) at that month
+  const fLo = gate(ser("TOTAL", "lo")), fHi = gate(ser("TOTAL", "hi")), fOne = fHi.filter(v => v != null).length === 1;
   chart("c-fan", {type: "line", data: {labels: lab, datasets: [
-    {nohl: true, label: T("Range low", "Cận dưới"), data: gate(ser("TOTAL", "lo")), borderColor: "rgba(0,113,188,.2)", pointRadius: 0, fill: false},
-    {nohl: true, label: T("Range", "Khoảng tin cậy"), data: gate(ser("TOTAL", "hi")), borderColor: "rgba(0,113,188,.2)", backgroundColor: "rgba(0,113,188,.15)", pointRadius: 0, fill: "-1"},
+    {nohl: true, label: T("Range low", "Cận dưới"), data: fOne ? lab.map(() => null) : fLo, borderColor: "rgba(0,113,188,.2)", pointRadius: 0, fill: false},
+    fOne ? {nohl: true, type: "bar", label: T("Range", "Khoảng tin cậy"), data: fLo.map((v, i) => v == null ? null : [v, fHi[i]]), backgroundColor: "rgba(0,113,188,.22)",
+        borderColor: "rgba(0,113,188,.45)", borderWidth: 1, barPercentage: 0.5, categoryPercentage: 0.6, order: 2}
+      : {nohl: true, label: T("Range", "Khoảng tin cậy"), data: fHi, borderColor: "rgba(0,113,188,.2)", backgroundColor: "rgba(0,113,188,.15)", pointRadius: 0, fill: "-1"},
     {label: T("Full-year estimate", "Ước cả năm"), data: gate(ser("TOTAL", "est")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 3, pointRadius: 3},
     {label: T("2026 target", "Dự toán 2026"), data: lab.map(() => tot.target), borderColor: C.red, borderDash: [6, 4], pointRadius: 0}]},
-    options: {scales: {y: yfmt}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 0}}}}});
+    options: {scales: {y: fOne ? Object.assign({}, yfmt, {beginAtZero: false}) : yfmt}, plugins: {legend: {labels: {filter: i => i.datasetIndex !== 0}}}}});
   chart("c-cum", {type: "line", data: {labels: lab, datasets: [
     {label: T("2026 cumulative", "Lũy kế 2026"), data: gate(ser("TOTAL", "c26")), borderColor: C.navy, backgroundColor: C.navy, borderWidth: 3, pointRadius: 3},
     {label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true), borderColor: C.orange, borderDash: [6, 4], pointRadius: 0, borderWidth: 2},
