@@ -2,7 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" id="vp" content="width=device-width, initial-scale=1">
+<script>
+// small screens: phone layout, unless the browser requests the desktop site (desktop user agent on a phone-sized screen)
+// or the reader chose "Desktop view"; the desktop layout is then drawn 1280 px wide and fitted to the screen
+window.SMALL = Math.min(screen.width, screen.height) < 760;
+window.deskWanted = function(){ let v = null; try { v = localStorage.getItem("ctView"); } catch (e) {}
+  return SMALL && (v ? v === "desk" : !/Mobi|Android|iPhone|iPod|Opera Mini|IEMobile/i.test(navigator.userAgent)); };
+window.applyVP = function(){ document.getElementById("vp").setAttribute("content", deskWanted() ? "width=1280" : "width=device-width, initial-scale=1"); };
+applyVP();
+</script>
 <title>Can Tho Revenue Monitoring 2026</title>
 <style>
   :root{--navy:#002244;--blue:#0071BC;--orange:#E07B39;--grey:#A6A6A6;--green:#2E8B57;--red:#C0392B;--amber:#E6A100;--bg:#F4F6F9;--ink:#1F2937;--muted:#6B7280}
@@ -124,6 +133,7 @@
     <button class="btn" id="btn-load"></button>
     <button class="btn green" id="btn-save"></button>
     <button class="btn word" id="btn-word"></button>
+    <button class="btn" id="btn-desk" style="display:none"></button>
     <span class="vtgl" id="vtgl"><button class="btn sel" data-view="dash"></button><button class="btn" data-view="report"></button></span>
     <input type="file" id="file" accept=".xlsx,.xlsm" style="display:none">
   </div>
@@ -452,6 +462,9 @@ function render(){
   document.getElementById("btn-save").style.display = DATA ? "" : "none";
   document.getElementById("btn-word").style.display = DATA ? "" : "none";
   document.getElementById("vtgl").style.visibility = DATA ? "" : "hidden";
+  const bd = document.getElementById("btn-desk");
+  bd.style.display = SMALL ? "" : "none";
+  bd.textContent = deskWanted() ? T("Phone view", "Bản điện thoại") : T("Desktop view", "Bản máy tính");
   document.querySelectorAll("[data-view]").forEach(b => { b.textContent = b.dataset.view === "dash" ? T("Dashboard", "Dashboard") : T("Report", "Báo cáo"); b.classList.toggle("sel", b.dataset.view === VIEW); b.setAttribute("aria-pressed", b.dataset.view === VIEW); });
   if (VIEW === "report" && DATA) setTimeout(showReport, 0);
   document.querySelectorAll("[data-lang]").forEach(b => { b.classList.toggle("sel", b.dataset.lang === LANG); b.setAttribute("aria-pressed", b.dataset.lang === LANG); });
@@ -503,14 +516,16 @@ function render(){
   const svgW = 240, svgT = (en, vi) => Y(LANG === "vi" ? vi : en);
   // Q1: one bar – collected so far, estimate with its range, target marker
   const vmax = Math.max(tot.hi, tot.target) * 1.06, X = v => 6 + (svgW - 12) * v / vmax;
+  const xT = Math.min(svgW - 24, Math.max(24, X(tot.target)));   // the "target" label sits above the dashed line, kept inside the card
   const vizQ1 = `<svg viewBox="0 0 ${svgW} 46" role="img" aria-label="${svgT("Collected, estimate and target", "Đã thu, ước và dự toán")}">
-    <rect x="6" y="14" width="${svgW - 12}" height="14" rx="3" fill="#EEF2F7"/>
-    <rect x="${X(tot.lo)}" y="14" width="${X(tot.hi) - X(tot.lo)}" height="14" fill="rgba(0,113,188,.22)"/>
-    <rect x="6" y="14" width="${X(tot.ytd26) - 6}" height="14" rx="3" fill="${C.navy}"/>
-    <line x1="${X(tot.est)}" x2="${X(tot.est)}" y1="10" y2="32" stroke="${C.blue}" stroke-width="3"/>
-    <line x1="${X(tot.target)}" x2="${X(tot.target)}" y1="6" y2="36" stroke="${C.red}" stroke-width="2.5" stroke-dasharray="4 2"/>
-    <text x="6" y="44" font-size="10" fill="#4B5563">${svgT("collected", "đã thu")} ${fmt(tot.ytd26)}</text>
-    <text x="${svgW - 6}" y="44" font-size="10" fill="#4B5563" text-anchor="end"><tspan fill="${C.red}">┊ ${svgT("target", "dự toán")}</tspan> · <tspan fill="${C.blue}">| ${svgT("estimate", "ước")}</tspan></text></svg>`;
+    <text x="${xT}" y="8" font-size="9.5" font-weight="bold" fill="${C.red}" text-anchor="middle">${svgT("target", "dự toán")}</text>
+    <rect x="6" y="15" width="${svgW - 12}" height="13" rx="3" fill="#EEF2F7"/>
+    <rect x="${X(tot.lo)}" y="15" width="${X(tot.hi) - X(tot.lo)}" height="13" fill="rgba(0,113,188,.22)"/>
+    <rect x="6" y="15" width="${X(tot.ytd26) - 6}" height="13" rx="3" fill="${C.navy}"/>
+    <line x1="${X(tot.est)}" x2="${X(tot.est)}" y1="12" y2="32" stroke="${C.blue}" stroke-width="3"/>
+    <line x1="${X(tot.target)}" x2="${X(tot.target)}" y1="11" y2="34" stroke="${C.red}" stroke-width="2.5" stroke-dasharray="4 2"/>
+    <text x="6" y="44" font-size="10" fill="#4B5563"><tspan fill="${C.navy}" font-weight="bold">${svgT("collected", "đã thu")}</tspan> ${fmt(tot.ytd26)}</text>
+    <text x="${svgW - 6}" y="44" font-size="10" fill="${C.blue}" text-anchor="end">| ${svgT("estimate", "ước")}</text></svg>`;
   // Q2: two signed bars – so far against the phased target, expected for the year
   // lottery and land revenue are earmarked for public investment: split the expected extra revenue between them and the rest
   const EARMARK = ["LOT", "LUL", "LRN", "LOTH"], devPI = srcs.filter(r => EARMARK.includes(r.code)).reduce((x, r) => x + (r.dev_bn || 0), 0), devRest = tot.dev_bn - devPI;
@@ -1231,6 +1246,11 @@ function setView(v){ VIEW = v; document.body.classList.toggle("rview", v === "re
   document.querySelectorAll("[data-view]").forEach(b => { b.classList.toggle("sel", b.dataset.view === v); b.setAttribute("aria-pressed", b.dataset.view === v); });
   if (v === "report") showReport(); window.scrollTo(0, 0); }
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
+// switch between the phone and the desktop layout on a small screen; the choice is remembered on this device
+document.getElementById("btn-desk").onclick = () => {
+  const desk = !deskWanted(); try { localStorage.setItem("ctView", desk ? "desk" : "phone"); } catch (e) {}
+  if (desk && VIEW === "report") setView("dash");
+  applyVP(); window.scrollTo(0, 0); setTimeout(render, 60); };
 // used by the build pipeline (Playwright) to write the reports next to the workbook
 window.__makeReport = L => { const u = new Uint8Array(makeDocx(L)); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 
