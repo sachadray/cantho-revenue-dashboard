@@ -586,7 +586,10 @@ function render(){
     panel("c-stk", "2026 monthly collection by revenue source, as reported by DOF (bn VND)", "Thu hàng tháng 2026 theo nguồn thu, theo báo cáo của Sở Tài chính (tỷ đồng)", 400) +
     `<div class="pickinfo" id="pick3">${pickInfo(3)}</div>`;
   // VAT, excise and CIT lines 3.1–3.3 are the non-state sector's only (SOE and FIE taxes are in their own lines)
-  const mem = g => srcs.filter(r => r.group === g).map(r => short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "")).join(", ");
+  // names in the boxes under the charts: non-state lines marked "(non-state)", environmental protection tax in full
+  const memNm = r => r.code === "RES" ? T("Resource tax (non-state)", "Thuế tài nguyên (NQD)") : r.code === "EPT" ? T("Environmental protection tax", "Thuế bảo vệ môi trường")
+    : short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "");
+  const mem = g => srcs.filter(r => r.group === g).map(memNm).join(", ");
   const T4 = {0: [["Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
       ["Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng"]],
     1: [["Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
@@ -595,7 +598,7 @@ function render(){
       ["Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: tax (blue), non-tax (gold), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: thuế (xanh), ngoài thuế (vàng), tỷ đồng"]],
     2: [["Share of tax and non-tax revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng thu từ thuế và thu ngoài thuế trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
       ["Cumulative 2026 collection of tax (blue) and non-tax (gold) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 từ thuế (xanh) và ngoài thuế (vàng), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng"]]}[GRP4];
-  const gc = grpCol(), nst = r => short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "");
+  const gc = grpCol(), nst = memNm;
   const memb = GRP4 >= 2 ? `<div style="background:${gc.TTAX}"><b>${T("Tax (lines 1–5)", "Thuế (dòng 1–5)")}</b>: ${srcs.filter(r => TAXC.includes(r.code)).map(nst).join(", ")}</div>
     <div style="background:${gc.TNTX}"><b>${T("Non-tax (lines 6–13)", "Ngoài thuế (dòng 6–13)")}</b>: ${srcs.filter(r => !TAXC.includes(r.code)).map(nst).join(", ")}</div>`
     : `<div style="background:${C.disc}"><b>${T("Discretionary", "Chủ động")}</b>: ${mem("DISC")}</div>
