@@ -342,6 +342,12 @@ const valueLabels = {id: "valueLabels", afterDatasetsDraw(ch){ const ctx = ch.ct
     ends.forEach(e => { ctx.fillStyle = e.c; ctx.fillText(e.t, e.x + 6, e.y); }); }
   ctx.restore(); }};
 let SINK = null;   // when set, chart() stores the config instead of drawing (used for the Word report)
+// section 4: a legend on the right starts level with the top of the plot (the 100% line), not centred on the canvas
+const legendTop = {id: "legendTop", afterUpdate(ch){ const lg = ch.legend, hb = lg && lg.legendHitBoxes;
+  if (!hb || !hb.length || !ch.chartArea) return;
+  const dy = ch.chartArea.top - Math.min(...hb.map(h => h.top));
+  if (Math.abs(dy) < 0.5) return;
+  hb.forEach(h => { h.top += dy; if (h._symbol) h._symbol.y += dy; if (h._text) h._text.y += dy; }); }};
 function chart(id, cfg){
   cfg.options = Object.assign({responsive: true, maintainAspectRatio: false, animation: false}, cfg.options || {});
   cfg.options.plugins = Object.assign({legend: {position: "bottom", labels: {boxWidth: 12, font: {size: 11}}}}, cfg.options.plugins || {});
@@ -845,12 +851,12 @@ function drawCharts(){
   const labT = lab.concat([T("2025 collection", "Thực hiện 2025"), T("2026 target", "Dự toán 2026"), T("2026 estimate", "Ước cả năm 2026")]);
   const vals = r => gate(ser(r.code, "c26")).concat([r.actual25, r.target, r.est]);
   const colTot = labT.map((_, k) => ordered.reduce((s, r) => s + (vals(r)[k] || 0), 0));
-  const legendR = {position: "right", labels: {boxWidth: 10, font: {size: 10}}};
-  chart("c-mixa", {type: "bar", data: {labels: labT, datasets: ordered.map(r => pickDs(r, {code: r.code, label: short(r), data: vals(r).map((v, k) => v == null || !colTot[k] ? null : v / colTot[k]), backgroundColor: colOf[r.code], stack: "s",
+  const legendR = {position: "right", align: "start", labels: {boxWidth: 10, font: {size: 10}}};
+  chart("c-mixa", {type: "bar", plugins: [legendTop], data: {labels: labT, datasets: ordered.map(r => pickDs(r, {code: r.code, label: short(r), data: vals(r).map((v, k) => v == null || !colTot[k] ? null : v / colTot[k]), backgroundColor: colOf[r.code], stack: "s",
       lbl: v => v >= 0.08 ? Math.round(v * 100) + "%" : "", lblIn: true}, v => pct(v, 1)))},
     options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: {stacked: true, max: 1, ticks: {callback: v => pct(v, 0)}}},
       plugins: {legend: pickLegend(legendR), tooltip: {callbacks: {label: c => c.dataset.label + ": " + pct(c.raw, 1)}}}})});
-  chart("c-mixm", {data: {labels: labT, datasets: [{type: "line", label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true).concat([null, null, null]),
+  chart("c-mixm", {plugins: [legendTop], data: {labels: labT, datasets: [{type: "line", label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true).concat([null, null, null]),
       borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
     .concat(ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: vals(r), backgroundColor: colOf[r.code], stack: "s", order: 1,
       lbl: isAgg(GRP4) ? v => fmt(v) : null, lblIn: isAgg(GRP4)}, v => fmt(v))))},
