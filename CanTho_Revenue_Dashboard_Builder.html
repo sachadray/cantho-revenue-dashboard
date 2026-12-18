@@ -499,6 +499,7 @@ function render(){
   const mTgt = phased("TOTAL", false)[a - 1];
   const AM = tot.m26_last >= mTgt ? [T(`${MEN[a - 1]} collection above target`, `Thu tháng ${a} vượt dự toán`), C.blue]
     : [T(`${MEN[a - 1]} collection below target`, `Thu tháng ${a} thấp hơn dự toán`), C.red];
+  const ppQ1 = (tot.pct_target != null && tot.expected != null) ? (Math.round((tot.pct_target - tot.expected) * 100) >= 0 ? "+" : "−") + Math.abs(Math.round((tot.pct_target - tot.expected) * 100)) + "pp" : "–";
   const ppTxt = d => { const v = Math.round(d * 100); return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "pp"; };
   const lowc = t => t.length > 1 && t[1] === t[1].toLowerCase() && t[1] !== t[1].toUpperCase() ? t[0].toLowerCase() + t.slice(1) : t;
   const andJoin = (xs, AND) => xs.reduce((acc, x, i) => acc + (i === 0 ? "" : i === xs.length - 1 ? AND : ", ") + x, "");
@@ -575,9 +576,10 @@ function render(){
   let h = `<div class="cards">` +
     card("Q1", ["Is revenue collection on track to meet the 2026 target?", "Thu ngân sách có đạt dự toán năm 2026?", "On track?", "Đạt dự toán?"],
       sgn(tot.vs_target), q1Col, chip(A1[0], q1Col), vizQ1,
-      T1(`Estimate <b>${fmt(tot.est)}</b> bn vs target <b>${fmt(tot.target)}</b> bn`, `Ước <b>${fmt(tot.est)}</b> tỷ so với dự toán <b>${fmt(tot.target)}</b> tỷ`),
-      `<li>${T1(`${pct(tot.pct_target, 0)} of target collected so far vs ${pct(tot.expected, 0)} by T${a} 2025`, `Đã thu ${pct(tot.pct_target, 0)} dự toán, cùng kỳ 2025: ${pct(tot.expected, 0)}`)}</li>
-       <li>${T1(`${pct(m.conf, 0)} CI range`, `Khoảng tin cậy ${pct(m.conf, 0)}`)}: ${fmt(tot.lo)} – ${fmt(tot.hi)} ${T1("bn", "tỷ")}</li>
+      T1(`Estimate <b>${fmt(tot.est)}</b> bn vs target <b>${fmt(tot.target)}</b> bn`, `Ước <b>${fmt(tot.est)}</b> tỷ so với dự toán <b>${fmt(tot.target)}</b> tỷ`)
+        // share of the target collected so far, and its gap (pp) to the share collected by the same month of 2025
+        + `<br><span title="${T1(`vs ${pct(tot.expected, 0)} by T${a} 2025`, `cùng kỳ 2025: ${pct(tot.expected, 0)}`)}">` + T1(`<b>${pct(tot.pct_target, 0)}</b> of target collected (${ppQ1})`, `Đã thu <b>${pct(tot.pct_target, 0)}</b> dự toán (${ppQ1})`) + `</span>`,
+      `<li>${T1(`${pct(m.conf, 0)} CI range`, `Khoảng tin cậy ${pct(m.conf, 0)}`)}: ${fmt(tot.lo)} – ${fmt(tot.hi)} ${T1("bn", "tỷ")}</li>
        <li>${T1(`Still needed after T${a} to reach the target`, `Cần thu thêm sau T${a} để đạt dự toán`)}: <b>${fmt(Math.max(0, tot.target - tot.ytd26))}</b> ${T1("bn; expected", "tỷ; dự kiến thu")} ${fmt(tot.est - tot.ytd26)}</li>`) +
     card("Q2", ["How much extra revenue is collected, so far and for the year?", "Số thu vượt dự toán đến nay và cả năm là bao nhiêu?", "Extra revenue", "Số thu vượt"],
       sbn(tot.dev_bn) + `<small> ${T1("bn", "tỷ")}</small>`, extra ? GOOD : BAD, chip(extra ? T("Expected for the year", "Ước cả năm") : T("Shortfall expected", "Ước hụt thu"), extra ? GOOD : BAD), vizQ2,
