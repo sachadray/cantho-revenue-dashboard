@@ -524,7 +524,7 @@ function render(){
     <rect x="6" y="15" width="${X(tot.ytd26) - 6}" height="13" rx="3" fill="${C.navy}"/>
     <line x1="${X(tot.est)}" x2="${X(tot.est)}" y1="12" y2="32" stroke="${C.blue}" stroke-width="3"/>
     <line x1="${X(tot.target)}" x2="${X(tot.target)}" y1="11" y2="34" stroke="${C.red}" stroke-width="2.5" stroke-dasharray="4 2"/>
-    <text x="6" y="44" font-size="10" fill="#4B5563"><tspan fill="${C.navy}" font-weight="bold">${svgT("collected", "đã thu")}</tspan> ${fmt(tot.ytd26)}</text>
+    <text x="6" y="44" font-size="10" fill="#4B5563"><tspan fill="${C.navy}" font-weight="bold">${svgT("collected", "đã thu")}</tspan> ${fmt(tot.ytd26)} ${svgT(`(Jan – ${MEN[asof() - 1]})`, `(T1–T${asof()})`)}</text>
     <text x="${svgW - 6}" y="44" font-size="10" fill="${C.blue}" text-anchor="end">| ${svgT("estimate", "ước")}</text></svg>`;
   // Q2: two signed bars – so far against the phased target, expected for the year
   // lottery and land revenue are earmarked for public investment: split the expected extra revenue between them and the rest
