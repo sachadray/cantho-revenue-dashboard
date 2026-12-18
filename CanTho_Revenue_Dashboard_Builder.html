@@ -50,7 +50,7 @@
   .sm[data-src]{cursor:pointer;transition:box-shadow .15s}.sm[data-src]:hover{box-shadow:0 0 0 2px #9DC3E6}.sm[data-src]:focus-visible{outline:2px solid var(--navy)}
   .sm.picked{grid-column:span 2;grid-row:span 2;box-shadow:0 0 0 3px var(--navy)}.sm.picked .chartbox{height:340px}.sm.picked h4{font-size:15px}
   .smlg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:#555;margin:-4px 0 9px}.smlg i{display:inline-block;width:28px;height:12px;margin-right:6px;vertical-align:-2px;box-sizing:border-box}
-  .srclink{cursor:pointer}.figlink{cursor:pointer;border-radius:6px;transition:background .15s}.figlink:hover{background:#EEF3F9}.figlink:focus-visible{outline:2px solid var(--navy)}.card .one .srclink{color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}.mini.srclink:hover{filter:brightness(1.15)}
+  .srclink{cursor:pointer}.figlink{cursor:pointer;border-radius:6px;transition:background .15s}.figlink:hover{background:#EEF3F9}.figlink:focus-visible{outline:2px solid var(--navy)}.card .one .srclink,.card details .srclink{color:var(--navy);text-decoration:underline dotted;text-underline-offset:2px}.mini.srclink:hover{filter:brightness(1.15)}
   .tgl{display:flex;gap:4px;margin:-4px 0 10px}.tgl .btn{padding:3px 11px;font-size:12px;background:#fff;color:var(--navy);border:1px solid #C9D3E0}.tgl .btn.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
   #srcmodal{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
   #srcmodal .mbox{background:#fff;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(820px,100%);max-height:100%;overflow:auto;padding:14px 18px 12px;position:relative}
@@ -177,7 +177,7 @@ const PAGE_SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
 let LANG = "en", DATA = null, CHARTS = [];
 let SEL = null;   // revenue source picked by a click in sections 1, 3, 4 or 5 (highlighted, with its values shown); null = default view
 let HL = null;    // {id, ds}: one series of one chart picked by a click (the others fade, its values shown); null = default view
-let GRP4 = false, GRP5 = false;   // sections 4 and 5: show the discretionary / private / other groups instead of the sources
+let GRP4 = 0, GRP5 = 0;   // sections 4 and 5: 0 each source, 1 discretionary / private / other groups, 2 tax / non-tax
 const C = {navy:"#002244",blue:"#0071BC",orange:"#E07B39",grey:"#A6A6A6",green:"#2E8B57",red:"#C0392B",amber:"#E6A100",disc:"#C55A11",priv:"#1F4E79",oth:"#A6A6A6"};
 // one colour per revenue source, DOF report order (same as the Excel chart)
 const GROUP_SHADES = {DISC: ["#7F3B08","#B35806","#C55A11","#E08214","#F1A340","#FDB863","#FEE0B6"], PRIV: ["#08306B","#1F4E79","#2E75B6","#6BAED6","#BDD7EE"], OTH: ["#595959","#BFBFBF"]};
@@ -250,7 +250,7 @@ const nssRow = () => asMemo((DATA.memo || []).find(r => r.code === "NSS"));
 // memo lines placed just above their first source: total SOEs above central SOEs (1.1), the non-state sector above VAT (3.1)
 const HEADS = [["TSOE", "SOEC"], ["NSS", "VAT"]];
 const headRows = () => HEADS.map(h => asMemo((DATA.memo || []).find(r => r.code === h[0]))).filter(Boolean);
-const memoTail = () => ["TVAT", "TCIT", "TEXC", "TNRT", "DISC", "PRIV"].map(row).filter(r => r && r.target != null).map(asMemo);
+const memoTail = () => ["TVAT", "TCIT", "TEXC", "TNRT", "DISC", "PRIV", "TTAX", "TNTX"].map(row).filter(r => r && r.target != null).map(asMemo);
 function withNss(list){
   let out = list;
   HEADS.forEach(([m, before]) => { const n = asMemo((DATA.memo || []).find(r => r.code === m)), i = out.findIndex(r => r.code === before);
@@ -258,8 +258,17 @@ function withNss(list){
   return out;
 }
 const smList = () => [row("TOTAL")].concat(withNss(sources()), memoTail());
-// on the dashboard, section 5 can instead show the total and the three groups (toggle above it)
-const smView = () => GRP5 ? [row("TOTAL")].concat(["DISC", "PRIV", "OTH"].map(c => asMemo(row(c)))) : smList();
+// the views of sections 4 and 5 (toggle above each, and in the Q4 window): the groups, or the tax / non-tax split
+// (budget revenue lines 1-5 / 6-13, the TTAX and TNTX memo lines of the workbook)
+const GSETS = {1: ["DISC", "PRIV", "OTH"], 2: ["TTAX", "TNTX"]};
+const TAXC = ["SOEC", "SOEL", "FIE", "VAT", "EXC", "CIT", "RES", "PIT", "EPT"];
+const GLBL = {TTAX: ["Tax (lines 1–5)", "Thuế (dòng 1–5)"], TNTX: ["Non-tax (lines 6–13)", "Ngoài thuế (dòng 6–13)"]};
+const grpRow = c => { const r = row(c), n = GLBL[c]; return r && n ? Object.assign({}, r, {short_en: n[0], short_vi: n[1]}) : r; };
+const grpCol = () => ({DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F", TTAX: "#2E75B6", TNTX: "#BF8F00"});
+const VIEWS = () => [T1("Each source", "Từng nguồn thu"), T1("Discretionary / private split", "Chủ động / tư nhân"), T1("Tax / non-tax split", "Thuế / ngoài thuế")];
+const tglHtml = (sec, cur) => `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}">` + VIEWS().map((t, v) => `<button class="btn${cur === v ? " sel" : ""}" data-tgl="${sec}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join("") + `</div>`;
+// on the dashboard, section 5 can instead show the total and the groups, or the tax / non-tax split
+const smView = () => GRP5 ? [row("TOTAL")].concat(GSETS[GRP5].map(c => asMemo(row(c)))).filter(Boolean) : smList();
 const sources = () => DATA.summary.filter(r => !["DISC", "PRIV", "OTH", "TOTAL"].includes(r.code));
 const ser = (code, s) => DATA.monthly.map(m => num(m[code + "." + s]));
 const asof = () => Number(DATA.meta.asof);
@@ -462,6 +471,8 @@ function render(){
     : T1(andJoin(wl.map((x, i) => i ? lowc(x) : x), " and ") + (more ? " and others" : "") + " to watch",
          "Cần theo dõi: " + andJoin(wl.map(lowc), " và ") + (more ? " và các nguồn khác" : ""));
   const item = r => `${shortC(r)} <b>${sbn(r.dev_bn)}</b> (${sgn(r.vs_target, 0)})`;
+  // Q5 details: each source name opens its chart, as in section 5
+  const itemL = r => `<span class="srclink" data-src="${r.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">${shortC(r)}</span> <b>${sbn(r.dev_bn)}</b> (${sgn(r.vs_target, 0)})`;
   // ---- the five answers: short label, one big number, one verdict chip, a small picture, one line; details on demand
   // one colour code on all five: green = good, amber = watch, red = concern, grey = neutral
   const GOOD = C.green, BAD = C.red, WATCH = C.amber, NEUTRAL = "#6B7280";
@@ -543,8 +554,8 @@ function render(){
     card("Q5", ["Which revenue sources need attention?", "Nguồn thu nào cần lưu ý?", "Watch list", "Cần theo dõi"],
       String(under.length), A4c === WATCH ? "#B07A00" : A4c, chip(T(under.length === 1 ? "source below target" : "sources below target", "nguồn dưới dự toán"), A4c), vizQ5,
       best && best.dev_bn > 0 ? T1("Most ahead: ", "Vượt nhiều nhất: ") + `<span class="srclink" data-src="${best.code}" role="button" tabindex="0" title="${T1("Show the chart for this source", "Xem biểu đồ của nguồn thu này")}">${shortC(best)}</span> <b>${sbn(best.dev_bn)}</b> (${sgn(best.vs_target, 0)})` : "",
-      `<li class="neg">▼ ${T1("Below target", "Dưới dự toán")}: <span style="color:#1F2937">${under.slice(0, 3).map(item).join(" · ") || "–"}</span></li>
-       <li class="pos">▲ ${T1("Most above target", "Vượt nhiều nhất")}: <span style="color:#1F2937">${over.slice(0, 3).map(item).join(" · ") || "–"}</span></li>
+      `<li class="neg">▼ ${T1("Below target", "Dưới dự toán")}: <span style="color:#1F2937">${under.slice(0, 3).map(itemL).join(" · ") || "–"}</span></li>
+       <li class="pos">▲ ${T1("Most above target", "Vượt nhiều nhất")}: <span style="color:#1F2937">${over.slice(0, 3).map(itemL).join(" · ") || "–"}</span></li>
        <li>${T1(`Rule: full-year estimate vs target beyond ±${pct(m.flag_thr, 0)}`, `Quy tắc: ước cả năm lệch dự toán quá ±${pct(m.flag_thr, 0)}`)}</li>`) +
     `</div>`;
   const rest = tot.est - tot.ytd26, nx = Math.min(12, a + 1);
@@ -564,14 +575,24 @@ function render(){
     `<div class="pickinfo" id="pick3">${pickInfo(3)}</div>`;
   // VAT, excise and CIT lines 3.1–3.3 are the non-state sector's only (SOE and FIE taxes are in their own lines)
   const mem = g => srcs.filter(r => r.group === g).map(r => short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "")).join(", ");
-  h += SEC("4. Revenue mix by source: discretionary, private sector and other", "4. Cơ cấu thu theo nguồn: nguồn chủ động, khu vực tư nhân và khác") + `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}"><button class="btn${GRP4 ? "" : " sel"}" data-tgl="4" data-v="0" aria-pressed="${!GRP4}">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${GRP4 ? " sel" : ""}" data-tgl="4" data-v="1" aria-pressed="${GRP4}">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div><div class="grid2">
-    ${GRP4 ? panel("c-mixa", "Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)", 380) : panel("c-mixa", "Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)", 380)}
-    ${GRP4 ? panel("c-mixm", "Cumulative 2026 collection of discretionary (orange), private-sector (blue) and other (grey) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 của nguồn chủ động (cam), khu vực tư nhân (xanh) và khác (xám), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng", 380) : panel("c-mixm", "Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng", 380)}</div>
-    <div class="members"><div style="background:${C.disc}"><b>${T("Discretionary", "Chủ động")}</b>: ${mem("DISC")}</div>
+  const T4 = {0: [["Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
+      ["Cumulative 2026 collection by source, with 2025 collection, the 2026 target and the 2026 estimate: discretionary (orange), private sector (blue), other (grey), bn VND", "Thu lũy kế 2026 theo nguồn, thực hiện 2025, dự toán 2026 và ước cả năm 2026: nguồn chủ động (cam), khu vực tư nhân (xanh), khác (xám), tỷ đồng"]],
+    1: [["Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
+      ["Cumulative 2026 collection of discretionary (orange), private-sector (blue) and other (grey) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 của nguồn chủ động (cam), khu vực tư nhân (xanh) và khác (xám), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng"]],
+    2: [["Share of tax and non-tax revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng thu từ thuế và thu ngoài thuế trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"],
+      ["Cumulative 2026 collection of tax (blue) and non-tax (gold) revenue, with 2025 collection, the 2026 target and the 2026 estimate, bn VND", "Thu lũy kế 2026 từ thuế (xanh) và ngoài thuế (vàng), thực hiện 2025, dự toán 2026 và ước cả năm 2026, tỷ đồng"]]}[GRP4];
+  const gc = grpCol(), nst = r => short(r) + (["VAT", "EXC", "CIT"].includes(r.code) ? T(" (non-state)", " (NQD)") : "");
+  const memb = GRP4 === 2 ? `<div style="background:${gc.TTAX}"><b>${T("Tax (lines 1–5)", "Thuế (dòng 1–5)")}</b>: ${srcs.filter(r => TAXC.includes(r.code)).map(nst).join(", ")}</div>
+    <div style="background:${gc.TNTX}"><b>${T("Non-tax (lines 6–13)", "Ngoài thuế (dòng 6–13)")}</b>: ${srcs.filter(r => !TAXC.includes(r.code)).map(nst).join(", ")}</div>`
+    : `<div style="background:${C.disc}"><b>${T("Discretionary", "Chủ động")}</b>: ${mem("DISC")}</div>
     <div style="background:${C.priv}"><b>${T("Private sector", "Khu vực tư nhân")}</b>: ${mem("PRIV")}</div>
-    <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div></div><div class="pickinfo" id="pick4">${pickInfo(4)}</div>`;
+    <div style="background:#7F7F7F"><b>${T("Other", "Khác")}</b>: ${mem("OTH")}</div>`;
+  h += SEC("4. Revenue mix by source: discretionary, private sector and other", "4. Cơ cấu thu theo nguồn: nguồn chủ động, khu vực tư nhân và khác") + tglHtml(4, GRP4) + `<div class="grid2">
+    ${panel("c-mixa", T4[0][0], T4[0][1], 380)}
+    ${panel("c-mixm", T4[1][0], T4[1][1], 380)}</div>
+    <div class="members">${memb}</div><div class="pickinfo" id="pick4">${pickInfo(4)}</div>`;
   h += SEC("5. Each revenue source: 2026 cumulative vs target path and 2025", "5. Từng nguồn thu: lũy kế 2026 so với lộ trình dự toán và năm 2025") +
-    `<div class="tgl" role="group" aria-label="${T1("View", "Hiển thị")}"><button class="btn${GRP5 ? "" : " sel"}" data-tgl="5" data-v="0" aria-pressed="${!GRP5}">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${GRP5 ? " sel" : ""}" data-tgl="5" data-v="1" aria-pressed="${GRP5}">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div>` +
+    tglHtml(5, GRP5) +
     // legend of the small charts, drawn as the charts draw it
     `<div class="smlg" aria-label="${T1("Legend", "Chú giải")}"><span><i style="background:${C.navy};border:2px solid ${C.navy}"></i>${T1("2026 cumulative", "Lũy kế 2026")}</span>
       <span><i style="border:2px dashed ${C.orange};background:rgba(0,0,0,.06)"></i>${T1("2026 target path", "Lộ trình dự toán 2026")}</span>
@@ -657,7 +678,7 @@ function wirePick(){
   document.querySelectorAll(".srclink").forEach(el => { el.onclick = e => { e.stopPropagation(); e.preventDefault(); showSrc(el.dataset.src); };
     el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showSrc(el.dataset.src); } }; });
   document.querySelectorAll(".tgl button").forEach(b => b.onclick = () => {
-    const v = b.dataset.v === "1"; if (b.dataset.tgl === "4") GRP4 = v; else GRP5 = v;
+    const v = Number(b.dataset.v) || 0; if (b.dataset.tgl === "4") GRP4 = v; else GRP5 = v;
     SEL = null; HL = null; const y = window.scrollY; render(); window.scrollTo(0, y); });
 }
 // a click anywhere else on the page (not on a chart, a picked chart, a toggle or a button): back to the default view
@@ -693,7 +714,7 @@ function showSrc(code){
 }
 // the configuration of one dashboard chart in the default view (grp4: section 4 by group)
 function cfgOf(id, grp4){
-  const keep = [SEL, HL, GRP4, GRP5]; SEL = null; HL = null; GRP4 = !!grp4; SINK = {};
+  const keep = [SEL, HL, GRP4, GRP5]; SEL = null; HL = null; GRP4 = Number(grp4) || 0; SINK = {};
   try { drawCharts(); return SINK[id]; } finally { SINK = null; [SEL, HL, GRP4, GRP5] = keep; }
 }
 const panelTitle = id => { const c = document.getElementById(id), h = c && c.closest(".panel").querySelector("h3"); return h ? h.innerHTML : ""; };
@@ -702,12 +723,13 @@ const panelTitle = id => { const c = document.getElementById(id), h = c && c.clo
 function showFig(f, grp){
   if (f === "TOTAL") return showSrc("TOTAL");
   if (f !== "c-mixa") return openModal(panelTitle(f), "", cfgOf(f), f === "c-stk" || f === "c-ou" ? 470 : 400);
-  grp = grp == null ? GRP4 : grp;
-  const title = grp ? T1("Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)")
-    : T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)");
-  const tg = `<div class="tgl" style="margin:6px 0 4px"><button class="btn${grp ? "" : " sel"}" data-m="0">${T1("Each source", "Từng nguồn thu")}</button><button class="btn${grp ? " sel" : ""}" data-m="1">${T1("Discretionary / private split", "Chủ động / tư nhân")}</button></div>`;
+  grp = grp == null ? GRP4 : Number(grp) || 0;
+  const title = [T1("Share of each source in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng từng nguồn trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"),
+    T1("Share of discretionary, private-sector and other revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng nguồn chủ động, khu vực tư nhân và khác trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)"),
+    T1("Share of tax and non-tax revenue in cumulative 2026 collection, 2025 collection, the 2026 target and the 2026 estimate (% of total)", "Tỷ trọng thu từ thuế và thu ngoài thuế trong thu lũy kế 2026, thực hiện 2025, dự toán 2026 và ước cả năm 2026 (% tổng thu)")][grp];
+  const tg = `<div class="tgl" style="margin:6px 0 4px">` + VIEWS().map((t, v) => `<button class="btn${grp === v ? " sel" : ""}" data-m="${v}">${t}</button>`).join("") + `</div>`;
   const box = openModal(title, "", cfgOf("c-mixa", grp), 470, tg);
-  box.querySelectorAll("[data-m]").forEach(b => b.onclick = e => { e.stopPropagation(); showFig("c-mixa", b.dataset.m === "1"); });
+  box.querySelectorAll("[data-m]").forEach(b => b.onclick = e => { e.stopPropagation(); showFig("c-mixa", Number(b.dataset.m)); });
 }
 function closeSrc(){ if (MODAL) { MODAL.destroy(); MODAL = null; } const b = document.getElementById("srcmodal"); if (b) b.remove(); }
 function pickInfo(sec){
@@ -716,9 +738,9 @@ function pickInfo(sec){
     const m26 = gate(ser(SEL, "m26")), last = asof();
     return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} ${T1(`in T1–T${last}`, `trong T1–T${last}`)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1("month", "tháng")} T${last}: ${fmt(m26[last - 1])} (${sgn(r.m_yoy)} ${T1("on the same month of", "so cùng tháng")} ${YC}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
   }
-  if (!r || !(sources().some(x => x.code === SEL) || (GRP4 && ["DISC", "PRIV", "OTH"].includes(SEL)))) return T1("Click a source in the charts or the legend to highlight it and show its values; click it again for the default view.",
+  if (!r || !(sources().some(x => x.code === SEL) || (GRP4 && GSETS[GRP4].includes(SEL)))) return T1("Click a source in the charts or the legend to highlight it and show its values; click it again for the default view.",
     "Bấm vào một nguồn thu trên biểu đồ hoặc chú giải để làm nổi bật và hiện số liệu; bấm lần nữa để trở lại.");
-  return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1(`${YC} collection`, `thực hiện ${YC}`)} ${fmt(r.actual25)} · ${T1("2026 target", "dự toán 2026")} ${fmt(r.target)} · ${T1("estimate", "ước cả năm")} ${fmt(r.est)} (${pct(r.share_est)}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
+  return `<b>${label(r)}</b>: ${T1("collected", "đã thu")} ${fmt(r.ytd26)} (${pct(r.share_ytd26)} ${T1("of total", "tổng thu")}) · ${T1(`${YC} collection`, `thực hiện ${YC}`)} ${fmt(r.actual25)} · ${T1("2026 target", "dự toán 2026")} ${fmt(r.target)} · ${T1("estimate", "ước cả năm")} ${fmt(r.est)} (${pct(r.share_est != null ? r.share_est : r.est / row("TOTAL").est)}) <button class="reset btn">${T1("Default view", "Trở lại")}</button>`;
 }
 // a stacked chart in section 4: clicking a bar segment or a legend item picks that source
 const hitCode = (e, ch) => { const el = ch.getElementsAtEventForMode(e, "point", {intersect: true}, false).filter(x => ch.data.datasets[x.datasetIndex].code)[0];
@@ -795,7 +817,7 @@ function drawCharts(){
     options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: Object.assign({stacked: true}, yfmt)},
       plugins: {legend: pickLegend({position: "right", labels: {boxWidth: 12, font: {size: 11}}}), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
   // section 4: the sources, or the three groups (toggle above the section)
-  const ordered = GRP4 ? ["DISC", "PRIV", "OTH"].map(row) : SC.ordered, colOf = GRP4 ? {DISC: C.disc, PRIV: C.priv, OTH: "#7F7F7F"} : SC.col;
+  const ordered = GRP4 ? GSETS[GRP4].map(grpRow).filter(Boolean) : SC.ordered, colOf = GRP4 ? grpCol() : SC.col;
   pickDs = mkPick(ordered);
   const labT = lab.concat([T("2025 collection", "Thực hiện 2025"), T("2026 target", "Dự toán 2026"), T("2026 estimate", "Ước cả năm 2026")]);
   const vals = r => gate(ser(r.code, "c26")).concat([r.actual25, r.target, r.est]);
@@ -808,7 +830,7 @@ function drawCharts(){
   chart("c-mixm", {data: {labels: labT, datasets: [{type: "line", label: T("2026 target, cumulative phased", "Dự toán 2026, lũy kế phân bổ"), data: phased("TOTAL", true).concat([null, null, null]),
       borderColor: C.navy, backgroundColor: C.navy, borderDash: [6, 4], borderWidth: 2.5, pointRadius: 3, order: 0}]
     .concat(ordered.map(r => pickDs(r, {code: r.code, type: "bar", label: short(r), data: vals(r), backgroundColor: colOf[r.code], stack: "s", order: 1,
-      lbl: GRP4 ? v => fmt(v) : null, lblIn: GRP4}, v => fmt(v))))},
+      lbl: GRP4 ? v => fmt(v) : null, lblIn: !!GRP4}, v => fmt(v))))},
     options: Object.assign(pickOpts(), pickDs.pad, {scales: {x: {stacked: true}, y: Object.assign({stacked: true, beginAtZero: true}, yfmt)},
       plugins: {legend: pickLegend(legendR), tooltip: {callbacks: {label: c => c.dataset.label + ": " + fmt(c.raw)}}}})});
   smView().forEach((r, i) => { const cfg = smCfg(r, SEL === r.code); cfg.noClick = true; chart("c-sm" + i, cfg); });
@@ -816,8 +838,8 @@ function drawCharts(){
 
 function footer(){
   document.getElementById("foot").innerHTML = T1(
-    "Method: the full-year estimate of each source = collection to date ÷ the share of its 2025 revenue collected by the same month (2025 monthly collection profile); the total is the sum of the sources. The range uses the error by month set on the ASSUMPTIONS sheet. The range reflects historical trends and model assumptions; actual outturns may fall outside this range. EPT (in the answers at the top) = environmental protection tax. Sources are mutually exclusive: VAT, CIT, excise and natural resource tax (3.1–3.4) cover the non-state sector only; taxes paid by SOEs and FIEs are in their own lines; lottery is a separate line. Rows and charts in italics (total SOEs, non-state sector, totals by tax, total discretionary, total private sector) are memo lines: already counted in the sources.",
-    "Phương pháp: ước cả năm của từng nguồn = số thu lũy kế ÷ tỷ trọng số thu lũy kế cùng kỳ trong tổng thu năm 2025 của nguồn đó; tổng thu là tổng các nguồn. Khoảng tin cậy dùng sai số theo tháng ở sheet ASSUMPTIONS. BVMT = thuế bảo vệ môi trường. Khoảng tin cậy phản ánh xu hướng trong quá khứ và các giả định của mô hình; số thu thực tế có thể nằm ngoài khoảng này. Các nguồn không trùng nhau: thuế GTGT, TTĐB, TNDN và thuế tài nguyên (3.1–3.4) chỉ gồm khu vực ngoài quốc doanh; thuế của DNNN và doanh nghiệp ĐTNN ở dòng riêng; xổ số là dòng riêng. Các dòng và biểu đồ in nghiêng (tổng DNNN, khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân) là dòng ghi nhớ: đã gồm trong các nguồn thu.")
+    "Method: the full-year estimate of each source = collection to date ÷ the share of its 2025 revenue collected by the same month (2025 monthly collection profile); the total is the sum of the sources. The range uses the error by month set on the ASSUMPTIONS sheet. The range reflects historical trends and model assumptions; actual outturns may fall outside this range. EPT (in the answers at the top) = environmental protection tax. Sources are mutually exclusive: VAT, CIT, excise and natural resource tax (3.1–3.4) cover the non-state sector only; taxes paid by SOEs and FIEs are in their own lines; lottery is a separate line. Rows and charts in italics (total SOEs, non-state sector, totals by tax, total discretionary, total private sector, total tax and total non-tax) are memo lines: already counted in the sources.",
+    "Phương pháp: ước cả năm của từng nguồn = số thu lũy kế ÷ tỷ trọng số thu lũy kế cùng kỳ trong tổng thu năm 2025 của nguồn đó; tổng thu là tổng các nguồn. Khoảng tin cậy dùng sai số theo tháng ở sheet ASSUMPTIONS. BVMT = thuế bảo vệ môi trường. Khoảng tin cậy phản ánh xu hướng trong quá khứ và các giả định của mô hình; số thu thực tế có thể nằm ngoài khoảng này. Các nguồn không trùng nhau: thuế GTGT, TTĐB, TNDN và thuế tài nguyên (3.1–3.4) chỉ gồm khu vực ngoài quốc doanh; thuế của DNNN và doanh nghiệp ĐTNN ở dòng riêng; xổ số là dòng riêng. Các dòng và biểu đồ in nghiêng (tổng DNNN, khu vực ngoài quốc doanh, tổng theo sắc thuế, tổng nguồn chủ động, tổng khu vực tư nhân, tổng thu từ thuế và ngoài thuế) là dòng ghi nhớ: đã gồm trong các nguồn thu.")
     + manNote((en, v) => LANG === "vi" ? v : en)
     + "<br>" + srcNote((en, v) => LANG === "vi" ? v : en) + T1(" Generated from CanTho_Revenue_Monitoring_Tool.xlsx.", " Tạo từ CanTho_Revenue_Monitoring_Tool.xlsx.");
 }
@@ -1002,7 +1024,7 @@ function reportXml(L){
       cell(pctOr(d.yoy, v => (v >= 0 ? "+" : "") + nf(v * 100, 1, L) + "%"), W2[5], {i: true, sz: 19}), cell(bn(d.est), W2[6], {i: true, sz: 19}),
       cell(d.target ? p2(d.est / d.target) : "–", W2[7], {i: true, sz: 19})]));
   });
-  memoTail().forEach(d => rows2.push(memoW(d)));
+  memoTail().filter(d => !["TTAX", "TNTX"].includes(d.code)).forEach(d => rows2.push(memoW(d)));   // tax / non-tax: dashboard only
   rows2.push([cell("", W2[0], {b: true}), cell(nm(tot), W2[1], {align: "left", b: true}), cell(bn(tot.target), W2[2], {b: true}), cell(bn(tot.ytd26), W2[3], {b: true}),
     cell(p2(tot.pct_target), W2[4], {b: true}), cell((tot.yoy >= 0 ? "+" : "") + nf(tot.yoy * 100, 1, L) + "%", W2[5], {b: true}), cell(bn(tot.est), W2[6], {b: true}), cell(p2(tot.est / tot.target), W2[7], {b: true})]);
   b += wtable(rows2, W2, {header: true});
@@ -1014,8 +1036,8 @@ function reportXml(L){
   b += wtable([[cell(sigL, 4677, {border: false}), cell(sigR, 4677, {border: false})]], [4677, 4677], {border: false});
   // ---- appendix: one chart per revenue source (BY_SOURCE sheet of the tool)
   // total domestic revenue, every source (with the non-state sector), then the memo totals: the list of section 5 of the dashboard,
-  // less total SOEs (its chart is on the dashboard only)
-  const sm = smList().map((r, i) => ({r: i ? r : Object.assign({}, r, {lines: ""}), img: REPORT_IMG["c-sm" + i]})).filter(x => x.img && x.r.code !== "TSOE");
+  // less total SOEs and the tax / non-tax split (their charts are on the dashboard only)
+  const sm = smList().map((r, i) => ({r: i ? r : Object.assign({}, r, {lines: ""}), img: REPORT_IMG["c-sm" + i]})).filter(x => x.img && !["TSOE", "TTAX", "TNTX"].includes(x.r.code));
   if (sm.length){
     b += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
     b += center(S("APPENDIX", "PHỤ LỤC"), {b: true, sz: 26});
@@ -1042,7 +1064,7 @@ const REPORT_SIZES = {"c-top": [680, 330], "c-stk": [680, 360], "c-fan": [680, 3
   "c-mixa": [680, 380], "c-mixm": [680, 380], "c-ou": [680, 380]};
 const whiteBg = {id: "whiteBg", beforeDraw(ch){ const c = ch.ctx; c.save(); c.globalCompositeOperation = "destination-over"; c.fillStyle = "#fff"; c.fillRect(0, 0, ch.width, ch.height); c.restore(); }};
 function reportCharts(L){
-  const keep = [LANG, SEL, HL, GRP4, GRP5]; LANG = L; SINK = {}; SEL = null; HL = null; GRP4 = false; GRP5 = false;
+  const keep = [LANG, SEL, HL, GRP4, GRP5]; LANG = L; SINK = {}; SEL = null; HL = null; GRP4 = 0; GRP5 = 0;
   try { drawCharts(); } finally { [LANG, SEL, HL, GRP4, GRP5] = keep; }
   const cfgs = SINK; SINK = null;
   const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-20000px;top:0;";
